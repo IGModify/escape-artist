@@ -76,10 +76,14 @@ fn read_from(path: &Path, offset: u64) -> std::io::Result<(String, u64)> {
     Ok((String::from_utf8_lossy(&buf).into_owned(), offset + end as u64))
 }
 
-/// Lines of a backend log that record a prestige (the server confirming it).
-pub fn prestige_lines(text: &str) -> String {
+/// Lines of a backend log where a profile starts over (the server confirming it): a prestige, or
+/// a character being created, which is how a new season, a wipe and a profile reset show up.
+pub fn reset_lines(text: &str) -> String {
     text.lines()
-        .filter(|l| l.contains("|backend|<--- Response") && l.contains("/client/prestige/obtain"))
+        .filter(|l| {
+            l.contains("|backend|<--- Response")
+                && (l.contains("/client/prestige/obtain") || l.contains("/client/game/profile/create"))
+        })
         .map(|l| format!("{l}\n"))
         .collect()
 }
@@ -136,8 +140,8 @@ impl Tailer {
         }
         if let Ok((text, next)) = read_from(path, offset) {
             self.offsets.insert(path.to_path_buf(), next);
-            // The backend log is large and chatty; the UI only needs prestige lines from it.
-            let text = if kind == "backend" { prestige_lines(&text) } else { text };
+            // The backend log is large and chatty; the UI only needs profile resets from it.
+            let text = if kind == "backend" { reset_lines(&text) } else { text };
             if !text.is_empty() {
                 emit(LogChunk { file: path.to_string_lossy().into(), kind, text, replay, reset });
             }

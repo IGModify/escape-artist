@@ -1,4 +1,5 @@
-import { convertJsonFiles, JSON_BASE_URL, JSON_FILES, type JsonFiles } from './jsonSource';
+import { convertJsonFiles, JSON_BASE_URL, JSON_FILES, MODE_FOLDERS, type JsonFiles } from './jsonSource';
+import type { GameMode } from './types';
 import { MAPS_CONFIG_URL, TARKOV_API_URL, TARKOV_QUERY } from './tarkovQuery';
 import type { ApiMap, ApiTask, MapDisplayGroup, TarkovData } from './tarkovTypes';
 import { TRIM_FORMAT, trimRaw } from './trimRaw';
@@ -117,6 +118,64 @@ export class TarkovDataSource {
     const changed = !before || before.fetchedAt !== data.fetchedAt || before.source !== data.source;
     this.memo = data;
     return { data, changed };
+  }
+
+  /**
+   * `base` with the quests of `mode`. PvP Season and PvE have their own quest files; maps, items
+   * and traders are shared. Quests missing from the mode's set stay, marked `otherMode`: its set
+   * can lag behind the game. Without the mode's files (offline, never downloaded), `base` is returned.
+   */
+  async forMode(base: TarkovData, mode: GameMode): Promise<TarkovData> {
+    if (mode === 'regular') return base;
+    const shared = (await this.readRaw(this.readCache, 'raw/')) ?? (await this.readRaw(this.readSnap, ''));
+    if (!shared) return base;
+    const convert = (f: Record<string, unknown>) => {
+      const { tasks } = convertJsonFiles({ ...shared.files, ...f } as JsonFiles);
+      if (tasks.length < 50) throw new Error(`only ${tasks.length} quests`);
+      return tasks;
+    };
+    const dir = `raw-${mode}/`;
+    const names = ['tasks', 'tasks_en'] as const;
+    let saved: { files: Record<string, unknown>; meta: RawMeta } | null = null;
+    try {
+      const texts = await Promise.all([...names, 'meta'].map((n) => this.storage.read(`${dir}${n}.json`)));
+      const [tasks, tasks_en, meta] = texts.map((t) => (t ? JSON.parse(t) : null));
+      if (tasks && tasks_en && meta?.format === TRIM_FORMAT) saved = { files: { tasks, tasks_en }, meta };
+    } catch {
+      // unreadable copy: download it again
+    }
+
+    let modeTasks: ApiTask[] | null = null;
+    try {
+      const got = await Promise.all(
+        names.map(async (n) => {
+          const etag = saved?.meta.etags[n];
+          const res = await this.fetcher(`https://json.tarkov.dev/${MODE_FOLDERS[mode]}/${n}`, {
+            headers: { 'User-Agent': UA, ...(etag ? { 'If-None-Match': etag } : {}) },
+            signal: AbortSignal.timeout(45_000),
+          });
+          if (res.status === 304 && saved) return { n, body: saved.files[n], etag: etag!, fresh: false };
+          if (!res.ok) throw new Error(`${n} responded ${res.status}`);
+          return { n, body: trimRaw(n, JSON.parse(await res.text())), etag: res.headers.get('etag') ?? '', fresh: true };
+        }),
+      );
+      modeTasks = convert(Object.fromEntries(got.map((g) => [g.n, g.body])));
+      const fresh = got.filter((g) => g.fresh);
+      if (fresh.length) {
+        await Promise.all(fresh.map((g) => this.storage.write(`${dir}${g.n}.json`, JSON.stringify(g.body))));
+        const meta: RawMeta = { etags: Object.fromEntries(got.map((g) => [g.n, g.etag])), fetchedAt: new Date().toISOString(), format: TRIM_FORMAT };
+        await this.storage.write(`${dir}meta.json`, JSON.stringify(meta));
+      }
+    } catch {
+      try {
+        modeTasks ??= saved && convert(saved.files);
+      } catch {
+        // saved copy no longer converts: show the shared set
+      }
+    }
+    if (!modeTasks) return base;
+    const own = new Set(modeTasks.map((t) => t.id));
+    return { ...base, tasks: [...modeTasks, ...base.tasks.filter((t) => !own.has(t.id)).map((t) => ({ ...t, otherMode: true }))] };
   }
 
   /** Conditional download of every raw file; only commits to disk once everything converts. */

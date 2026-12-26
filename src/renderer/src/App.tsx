@@ -54,7 +54,9 @@ function save(key: string, value: unknown) {
 
 export function App() {
   const [main, setMain] = useState<MainState | null>(null);
-  const [data, setData] = useState<TarkovData | null>(null);
+  const [baseData, setData] = useState<TarkovData | null>(null);
+  /** baseData with the shown mode's own quests; until it's loaded, baseData is used. */
+  const [modeData, setModeData] = useState<{ base: TarkovData; mode: GameMode; data: TarkovData } | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
   // App updates: one check a few seconds after start (after the quest data), or from Settings.
   const [appUpdate, setAppUpdate] = useState<UpdateState>({ kind: 'idle' });
@@ -121,6 +123,18 @@ export function App() {
     }
   }, []);
   useEffect(() => void fetchData(false), [fetchData]);
+  const questMode = main?.gameMode.viewing;
+  useEffect(() => {
+    if (!baseData || !questMode) return;
+    let stale = false;
+    void api.getModeData(baseData, questMode).then((d) => {
+      if (!stale) setModeData({ base: baseData, mode: questMode, data: d });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [baseData, questMode]);
+  const data = modeData && modeData.base === baseData && modeData.mode === questMode ? modeData.data : baseData;
 
   // Main story: only loaded (and the wiki only contacted) while the checklist is turned on.
   const [story, setStory] = useState<{ chapters: StoryChapter[]; fetchedAt: string } | null>(null);
@@ -190,10 +204,12 @@ export function App() {
   // the route solver and redraw every map marker).
   const questLog = main?.questLog;
   const manual = main?.manual;
-  const active = useMemo(
-    () => (data && questLog && manual ? activeTasks(data.tasks, questLog, manual) : []),
+  // The mode's own quests, plus any other quest the game log (or the user) says it has.
+  const tasks = useMemo(
+    () => (data?.tasks ?? []).filter((t) => !t.otherMode || !!questLog?.[t.id] || t.id in (manual ?? {})),
     [data, questLog, manual],
   );
+  const active = useMemo(() => (questLog && manual ? activeTasks(tasks, questLog, manual) : []), [tasks, questLog, manual]);
   // Quests the user chose not to track: still active in the game, just not shown anywhere.
   const hidden = useMemo(() => new Set(main?.settings.hiddenQuests ?? []), [main?.settings.hiddenQuests]);
   const tracked = useMemo(() => active.filter((t) => !hidden.has(t.id)), [active, hidden]);
@@ -496,7 +512,7 @@ export function App() {
       {tab === 'settings' && data && (
         <SettingsPanel
           main={main}
-          tasks={data.tasks}
+          tasks={tasks}
           set={set}
           refresh={refreshAll}
           loading={loading}
@@ -1056,7 +1072,7 @@ function SettingsPanel(p: {
         <p className="muted">PvP, PvP Season and PvE each have their own quests. Showing {GAME_MODE_LABEL[p.main.gameMode.viewing]}.</p>
         {p.main.autoResets[p.main.gameMode.viewing] && (
           <p className="muted">
-            {GAME_MODE_LABEL[p.main.gameMode.viewing]} profile reset (wipe or prestige) found on{' '}
+            {GAME_MODE_LABEL[p.main.gameMode.viewing]} profile reset (new season, wipe or prestige) found on{' '}
             {new Date(p.main.autoResets[p.main.gameMode.viewing]!).toLocaleDateString()}: quest history before it is ignored.
           </p>
         )}

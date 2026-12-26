@@ -136,6 +136,29 @@ describe('TarkovDataSource', () => {
     expect(data.fetchedAt).toBe('2026-11-01T00:00:00.000Z');
   });
 
+  it("uses the shown mode's own quests, keeps the others marked, and falls back offline", async () => {
+    const src = new TarkovDataSource(join(dir, 'cache'), null);
+    const { data: base } = await src.check();
+    expect(await src.forMode(base, 'regular')).toBe(base);
+
+    const full = sample() as unknown as { tasks: { data: { tasks: Record<string, unknown> } } };
+    const { t0: _gone, ...rest } = full.tasks.data.tasks;
+    const plain = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      url.endsWith('/pvp-season/tasks') && net.json === 'ok'
+        ? new Response(JSON.stringify({ data: { ...full.tasks.data, tasks: rest } }), { headers: { etag: 's1' } })
+        : plain(url, init),
+    );
+    const season = await src.forMode(base, 'season');
+    expect(net.requests.some((r) => r.url.endsWith('/pvp-season/tasks_en'))).toBe(true);
+    expect(season.tasks.length).toBe(base.tasks.length);
+    expect(season.tasks.filter((t) => t.otherMode).map((t) => t.id)).toEqual(['t0']);
+
+    net.json = 'down';
+    expect((await src.forMode(base, 'season')).tasks.filter((t) => t.otherMode)).toHaveLength(1); // saved copy
+    expect(await src.forMode(base, 'pve')).toBe(base); // never downloaded
+  });
+
   it('errors clearly when there is nothing at all', async () => {
     net.json = 'down';
     net.graphql = 'down';

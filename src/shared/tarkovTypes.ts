@@ -48,6 +48,8 @@ export interface ApiTask {
   factionName: string | null;
   trader: { name: string; normalizedName: string; imageLink: string | null };
   map: { id: string; normalizedName: string } | null;
+  /** Not in the shown mode's quest set (only in PvP's): listed only if the game log mentions it. */
+  otherMode?: boolean;
   taskRequirements: { task: { id: string } | null; status: string[] }[];
   objectives: ApiObjective[];
 }

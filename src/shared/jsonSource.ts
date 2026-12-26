@@ -6,6 +6,8 @@ import type { Vec3 } from './types';
 import jsonFileList from './jsonFiles.json';
 
 export const JSON_BASE_URL = 'https://json.tarkov.dev/regular/';
+/** Modes with their own quest set on json.tarkov.dev, and its folder there. */
+export const MODE_FOLDERS = { season: 'pvp-season', pve: 'pve' } as const;
 export const JSON_FILES = jsonFileList as readonly JsonFileName[];
 export type JsonFileName = 'tasks' | 'tasks_en' | 'maps' | 'maps_en' | 'items_en' | 'traders' | 'traders_en';
 export type JsonFiles = Record<JsonFileName, unknown>;

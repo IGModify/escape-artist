@@ -9,8 +9,8 @@ import { TarkovDataSource, type DataStorage } from '@shared/dataSource';
 import { LogStream, type LogChunk } from '@shared/logStream';
 import { StorySource } from '@shared/storySource';
 import { QuestImageSource, type GuideImage } from '@shared/questImages';
-import { parseScreenshotName, reduceQuestLog } from '@shared/parsers';
-import { detectResets, withPrestiges } from '@shared/resets';
+import { parseScreenshotName, reduceQuestLog, type ProfileReset } from '@shared/parsers';
+import { detectResets, modesToClear, withPrestiges } from '@shared/resets';
 import type { TarkovData } from '@shared/tarkovTypes';
 import type { GameMode, MainState, QuestEvent, RaidEvent, Settings, Vec3 } from '@shared/types';
 
@@ -108,25 +108,38 @@ function onRaid(ev: RaidEvent, replay: boolean) {
 }
 
 /**
- * A prestige while playing: that profile starts over, so its quest history, manual quest
- * changes, objective ticks and story progress are reset, and the screens show a congratulations note.
+ * A profile starts over while playing (new season, wipe, prestige): its quest history, manual
+ * quest changes, objective ticks and story progress are reset. A prestige also gets a
+ * congratulations note.
  */
-function onPrestige(ev: { time: string; pve: boolean }, replay: boolean) {
+function onProfileReset(ev: ProfileReset, replay: boolean) {
   if (replay) return;
-  const mode: GameMode = ev.pve ? 'pve' : currentMode === 'season' ? 'season' : 'regular';
+  const mode: GameMode = ev.mode ?? (currentMode === 'season' ? 'season' : 'regular');
   state.autoResets = withPrestiges(state.autoResets, [{ time: ev.time, mode }]);
-  state.prestige = { mode, time: ev.time };
-  const s = state.settings;
-  void api.setSettings({
-    manualQuests: { ...s.manualQuests, [mode]: {} },
-    objectivesDone: { ...s.objectivesDone, [mode]: [] },
-    storyDone: { ...s.storyDone, [mode]: [] },
-    storyStarted: { ...s.storyStarted, [mode]: [] },
-  });
+  if (ev.prestige) state.prestige = { mode, time: ev.time };
+  void clearProgress([{ time: ev.time, mode }]);
   emit();
 }
 
-const stream = new LogStream({ quests: onQuests, raid: onRaid, prestige: onPrestige });
+/** Clears saved ticks, manual quest changes and story progress made before these resets, once each. */
+async function clearProgress(resets: { time: string; mode: GameMode }[]) {
+  await ready;
+  const s = state.settings;
+  const due = modesToClear(resets, s.progressClearedFor ?? {});
+  const modes = Object.keys(due) as GameMode[];
+  if (modes.length === 0) return;
+  const without = <T>(all: Partial<Record<GameMode, T>> | undefined) =>
+    Object.fromEntries(Object.entries(all ?? {}).filter(([m]) => !modes.includes(m as GameMode))) as Partial<Record<GameMode, T>>;
+  await api.setSettings({
+    progressClearedFor: { ...s.progressClearedFor, ...due },
+    manualQuests: without(s.manualQuests),
+    objectivesDone: without(s.objectivesDone),
+    storyDone: without(s.storyDone),
+    storyStarted: without(s.storyStarted),
+  });
+}
+
+const stream = new LogStream({ quests: onQuests, raid: onRaid, profileReset: onProfileReset });
 const seenShots = new Set<string>();
 
 async function startWatchers() {
@@ -147,6 +160,7 @@ async function startWatchers() {
     for (const m of MODES) logs[m] = reduceQuestLog(logs[m], byMode[m]);
     currentMode ??= history.currentMode;
     state.autoResets = withPrestiges(detectResets(history.events), history.prestiges ?? []);
+    void clearProgress(history.prestiges ?? []); // resets that happened while the app was closed
   }
   state.status = { ...state.status, logsPath, screenshotsPath: shotsPath, logsFound: !!history, screenshotsFound };
   emit();
@@ -200,6 +214,8 @@ export const api = {
   },
   /** Checks tarkov.dev once at startup; `force` is the "Check for updates" button. */
   getData: async (force = false): Promise<TarkovData> => (force ? (await data.check()).data : data.get()),
+  /** The same data with the quests of the mode being shown (tarkov.dev has a set per mode). */
+  getModeData: (base: TarkovData, mode: GameMode): Promise<TarkovData> => data.forMode(base, mode),
   getSvg: (url: string) => data.svg(url),
   setSettings: async (patch: Partial<Settings>): Promise<Settings> => {
     await ready;

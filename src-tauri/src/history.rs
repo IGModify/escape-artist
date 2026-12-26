@@ -21,7 +21,7 @@ pub struct QuestEvent {
     pub mode: String,   // regular | season | pve
 }
 
-/// A prestige: the profile of `mode` starts over at `time`.
+/// A prestige or a newly created character: the profile of `mode` starts over at `time`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Prestige {
@@ -52,7 +52,7 @@ struct Index {
     version: u32,
     folders: BTreeMap<String, FolderScan>,
 }
-const INDEX_VERSION: u32 = 2; // 2: prestiges
+const INDEX_VERSION: u32 = 3; // 2: prestiges, 3: created profiles
 
 pub fn normalize_mode(raw: &str) -> &'static str {
     match raw.trim().to_ascii_lowercase().as_str() {
@@ -87,10 +87,14 @@ fn mode_changes(app_log: &str) -> Vec<(String, &'static str)> {
         .collect()
 }
 
-/// Which profile a prestige line is for: the PvE server says PvE; otherwise the PvP mode in effect.
+/// Which profile a reset line is for: the server's name says so for PvE (gw-pve, gw-pve-04) and
+/// PvP Season (gw-pvp-season); otherwise the PvP mode in effect.
 fn prestige_mode(line: &str, modes: &[(String, &'static str)], key: &str, carry: Option<&str>) -> &'static str {
-    if line.contains("://gw-pve.") {
+    if line.contains("://gw-pve") {
         return "pve";
+    }
+    if line.contains("://gw-pvp-season") {
+        return "season";
     }
     let m = modes.iter().rev().find(|(t, _)| t.as_str() <= key).map(|(_, m)| *m).or_else(|| carry.map(normalize_mode));
     match m {
@@ -165,7 +169,7 @@ pub fn scan_folder(folder: &Path, carry_mode: Option<&str>) -> FolderScan {
         })
         .collect();
     let last_mode = modes.last().map(|(_, m)| m.to_string()).or(carry_mode.map(str::to_string));
-    let prestiges = crate::logs::prestige_lines(&read_all(folder, "backend"))
+    let prestiges = crate::logs::reset_lines(&read_all(folder, "backend"))
         .lines()
         .filter_map(|l| {
             let (key, time) = line_time(l)?;
@@ -286,6 +290,29 @@ mod tests {
             vec![
                 Prestige { time: "2026-10-07T19:48:25.021".into(), mode: "pve".into() },
                 Prestige { time: "2026-10-07T20:10:00.000".into(), mode: "season".into() },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_created_character_is_a_reset_of_the_profile_its_server_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("log_2026.12.26_12-32-31_1.4");
+        fs::create_dir_all(&f).unwrap();
+        fs::write(f.join("a application_000.log"), mode("2026-12-26 12:32:42.945", "Regular")).unwrap();
+        let line = |t: &str, host: &str, what: &str| format!("{t}|1.4|Info|backend|<--- Response HTTPS, id [38]: URL: https://{host}.escapefromtarkov.com/client/game/profile/{what}, x\n");
+        fs::write(
+            f.join("a backend_000.log"),
+            line("2026-12-26 12:33:04.743", "gw-pvp-season", "nickname/validate")
+                + &line("2026-12-26 12:37:25.402", "gw-pvp-season", "create")
+                + &line("2026-12-26 13:00:00.000", "gw-pve-04", "create"),
+        )
+        .unwrap();
+        assert_eq!(
+            scan_folder(&f, None).prestiges,
+            vec![
+                Prestige { time: "2026-12-26T12:37:25.402".into(), mode: "season".into() },
+                Prestige { time: "2026-12-26T13:00:00.000".into(), mode: "pve".into() },
             ]
         );
     }

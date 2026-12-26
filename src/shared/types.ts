@@ -62,6 +62,8 @@ export interface Settings {
   showStory: boolean;
   /** Per mode: story step ids ticked off (story progress is separate per profile). */
   storyDone: Partial<Record<GameMode, string[]>>;
+  /** Per mode: the profile reset that ticks and story progress were last cleared for. */
+  progressClearedFor?: Partial<Record<GameMode, string>>;
   /** Quests the user doesn't want to see (in any mode). They stay active, just not shown. */
   hiddenQuests: string[];
   /** Per mode manual overrides on top of what the logs say: taskId -> active? */
@@ -87,7 +89,7 @@ export interface MainState {
   /** Manual overrides for the mode being shown. */
   manual: Record<string, boolean>;
   gameMode: { current: GameMode | null; viewing: GameMode };
-  /** Per mode: a profile reset (wipe/prestige) found in the logs; history before it is ignored. */
+  /** Per mode: a profile reset (new season/wipe/prestige) found in the logs; history before it is ignored. */
   autoResets: Partial<Record<GameMode, string>>;
   /** Set when a prestige happens while the app runs (shows the congratulations note). */
   prestige: { mode: GameMode; time: string } | null;

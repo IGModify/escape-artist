@@ -1,5 +1,23 @@
 import type { GameMode, QuestEvent } from './types';
 
+/** Objective and story ticks exist since this date, so a reset before it left none to clear. */
+const TICKS_SINCE = '2026-11-21T00:00:00.000';
+
+/**
+ * Modes whose saved ticks belong to a profile that no longer exists: the game confirmed a reset
+ * (new season, wipe, prestige) they haven't been cleared for yet, e.g. while the app was closed.
+ */
+export function modesToClear(
+  resets: { time: string; mode: GameMode }[],
+  cleared: Partial<Record<GameMode, string>>,
+): Partial<Record<GameMode, string>> {
+  const out: Partial<Record<GameMode, string>> = {};
+  for (const r of resets) {
+    if (Date.parse(r.time) > Date.parse(out[r.mode] ?? cleared[r.mode] ?? TICKS_SINCE)) out[r.mode] = r.time;
+  }
+  return out;
+}
+
 /**
  * Profile resets (wipe or prestige) seen in the logs. The game doesn't log them, but after one
  * you start over: quests you had already finished get started again, several in a short burst

@@ -1,10 +1,10 @@
-import { parsePrestiges, parseQuestEvents, parseRaidEvents } from './parsers';
+import { parseProfileResets, parseQuestEvents, parseRaidEvents, type ProfileReset } from './parsers';
 import type { QuestEvent, RaidEvent } from './types';
 
 /** A piece of a game log file, as streamed by the native side (src-tauri/src/logs.rs). */
 export interface LogChunk {
   file: string;
-  /** backend: only prestige lines are sent (src-tauri filters them). */
+  /** backend: only profile-reset lines are sent (src-tauri filters them). */
   kind: 'application' | 'notifications' | 'backend';
   text: string;
   /** True while replaying history at startup (not live game events). */
@@ -38,7 +38,7 @@ export class LogStream {
     private readonly handlers: {
       quests: (events: QuestEvent[], replay: boolean) => void;
       raid: (event: RaidEvent, replay: boolean) => void;
-      prestige?: (event: { time: string; pve: boolean }, replay: boolean) => void;
+      profileReset?: (event: ProfileReset, replay: boolean) => void;
     },
   ) {}
 
@@ -49,7 +49,7 @@ export class LogStream {
     this.pending.set(chunk.file, rest);
     if (!complete) return;
     if (chunk.kind === 'backend') {
-      for (const ev of parsePrestiges(complete)) this.handlers.prestige?.(ev, chunk.replay);
+      for (const ev of parseProfileResets(complete)) this.handlers.profileReset?.(ev, chunk.replay);
       return;
     }
     if (chunk.kind === 'notifications') {

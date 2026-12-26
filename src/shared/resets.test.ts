@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detectResets, withPrestiges } from './resets';
-import { parsePrestiges } from './parsers';
+import { detectResets, modesToClear, withPrestiges } from './resets';
+import { parseProfileResets } from './parsers';
 import type { GameMode, QuestEvent } from './types';
 
 const ev = (mode: GameMode, time: string, taskId: string, status: QuestEvent['status']) => ({ mode, time, taskId, status });
@@ -36,11 +36,27 @@ describe('withPrestiges', () => {
   });
 });
 
-describe('parsePrestiges', () => {
+describe('modesToClear', () => {
+  const season = { time: '2026-12-26T12:37:25.402', mode: 'season' as GameMode };
+  it('clears each confirmed reset once, and never for resets older than the ticks', () => {
+    const old = { time: '2026-10-07T19:48:25.021', mode: 'pve' as GameMode };
+    expect(modesToClear([old, season], {})).toEqual({ season: season.time });
+    expect(modesToClear([old, season], { season: season.time })).toEqual({});
+    const next = { ...season, time: '2027-03-01T10:00:00.000' };
+    expect(modesToClear([next, season], { season: season.time })).toEqual({ season: next.time });
+  });
+});
+
+describe('parseProfileResets', () => {
+  it('reads a new character (new season), named by its server', () => {
+    const line = (what: string) => `2026-12-26 12:37:25.402|1.4|Info|backend|<--- Response HTTPS, id [38]: URL: https://gw-pvp-season.escapefromtarkov.com/client/game/profile/${what}, x\n`;
+    expect(parseProfileResets(line('nickname/validate') + line('create'))).toEqual([{ time: '2026-12-26T12:37:25.402', mode: 'season', prestige: false }]);
+  });
+
   it('reads confirmed prestiges and which server', () => {
     const log =
       '2026-10-07 19:48:24.479|1.2|Info|backend|---> Request HTTPS, id [96]: URL: https://gw-pve.escapefromtarkov.com/client/prestige/obtain. \n' +
       '2026-10-07 19:48:25.021|1.2|Info|backend|<--- Response HTTPS, id [96]: URL: https://gw-pve.escapefromtarkov.com/client/prestige/obtain, x\n';
-    expect(parsePrestiges(log)).toEqual([{ time: '2026-10-07T19:48:25.021', pve: true }]);
+    expect(parseProfileResets(log)).toEqual([{ time: '2026-10-07T19:48:25.021', mode: 'pve', prestige: true }]);
   });
 });

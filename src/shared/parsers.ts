@@ -55,11 +55,23 @@ export function normalizeMode(raw: string): GameMode {
   return 'regular';
 }
 
-/** Prestiges from backend.log (the server confirming one). `pve` when it was on the PvE server. */
-export function parsePrestiges(text: string): { time: string; pve: boolean }[] {
+/** A profile starting over: a prestige, or a new character (new season, wipe, profile reset). */
+export interface ProfileReset {
+  time: string;
+  /** Named by the server for PvE and PvP Season; null = whichever PvP mode the game is in. */
+  mode: GameMode | null;
+  prestige: boolean;
+}
+
+/** Profile resets from backend.log (the server confirming one). Same rules as src-tauri. */
+export function parseProfileResets(text: string): ProfileReset[] {
   return splitLogEntries(text)
-    .filter((e) => e.message.includes('|backend|<--- Response') && e.message.includes('/client/prestige/obtain'))
-    .map((e) => ({ time: e.time, pve: e.message.includes('://gw-pve.') }));
+    .filter((e) => e.message.includes('|backend|<--- Response') && /\/client\/(prestige\/obtain|game\/profile\/create)/.test(e.message))
+    .map((e) => ({
+      time: e.time,
+      mode: e.message.includes('://gw-pve') ? 'pve' : e.message.includes('://gw-pvp-season') ? 'season' : null,
+      prestige: e.message.includes('/client/prestige/obtain'),
+    }));
 }
 
 /** Raid lifecycle (and session mode) from application.log. */
