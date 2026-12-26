@@ -145,13 +145,30 @@ describe('Terminal (bundled snapshot)', () => {
     expect(list.some((m) => m.normalizedName === 'ground-zero-tutorial')).toBe(false);
     expect(list.some((m) => m.normalizedName === 'ground-zero')).toBe(true);
     const zones = blackDivisionZones(list.at(-1)!);
-    expect(zones.map((z) => z.zone).sort()).toEqual(['Zone1BD1HangarAmbush11', 'Zone1BD1PortAmbush1', 'Zone2BDPort28', 'Zone2BDPort30', 'Zone2BDPort31', 'Zone2BDPort32', 'Zone2BDWarehouse18']);
-    expect(zones.reduce((n, z) => n + z.points.length, 0)).toBe(36);
-    expect(zones.find((z) => z.zone === 'Zone1BD1HangarAmbush11')?.label).toBe('Hangar Ambush');
-    // Hangar: three groups of 3 + 2 + 3; Port 30: one group of 4.
-    expect(zones.find((z) => z.zone === 'Zone1BD1HangarAmbush11')).toMatchObject({ operatives: 8, groups: 3 });
-    expect(zones.find((z) => z.zone === 'Zone2BDPort30')).toMatchObject({ operatives: 4, groups: 1 });
+    // Live data: tarkov.dev adds zones over time, so only what must always hold is checked.
+    expect(zones.length).toBeGreaterThanOrEqual(7);
+    expect(zones.every((z) => z.label && z.points.length > 0 && z.points.includes(z.at))).toBe(true);
+    expect(zones.some((z) => (z.operatives ?? 0) > 0)).toBe(true);
     expect(blackDivisionZones(maps.find((m) => m.normalizedName === 'customs')!)).toEqual([]);
+  });
+});
+
+describe('blackDivisionZones', () => {
+  it('groups their spawns by zone, names them and counts operatives over all groups', () => {
+    const at = (zoneName: string, x: number) => ({ zoneName, sides: ['scav'], categories: ['bot'], position: { x, y: 0, z: 0 } });
+    const map: ApiMap = {
+      id: 't', name: 'Terminal', normalizedName: 'terminal', nameId: 'Terminal', extracts: [],
+      spawns: [at('Zone1BD1HangarAmbush11', 0), at('Zone1BD1HangarAmbush11', 10), at('Zone1BD1HangarAmbush11', 11), at('Zone2BDPort30', 50), at('Zone2ScavPort29', 60)],
+      bosses: [
+        { mob: 'blackDivision', zones: ['Zone1BD1HangarAmbush11'], size: 3 },
+        { mob: 'blackDivision', zones: ['Zone1BD1HangarAmbush11'], size: 2 },
+        { mob: 'vsRF', zones: ['Zone2BDPort30'], size: 4 },
+      ],
+    };
+    expect(blackDivisionZones(map).map(({ zone, label, at: p, points, operatives, groups }) => [zone, label, p.x, points.length, operatives, groups])).toEqual([
+      ['Zone1BD1HangarAmbush11', 'Hangar Ambush', 10, 3, 5, 2],
+      ['Zone2BDPort30', 'Port', 50, 1, null, 0],
+    ]);
   });
 });
 
