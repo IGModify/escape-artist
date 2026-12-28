@@ -2,7 +2,7 @@ import L from 'leaflet';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { clusterPoints } from '@shared/cluster';
 import { floorOf, onActiveFloor, type Floor } from '@shared/floors';
-import { groupSpots, killCount, MARKER_LABEL, objectiveItem, type BotZone, type MapObjective } from '@shared/questLogic';
+import { groupSpots, insideDisplay, killCount, MARKER_LABEL, objectiveItem, type BotZone, type MapObjective } from '@shared/questLogic';
 import type { MapPoi, MapPoiKind } from '@shared/mapPois';
 import type { RouteResult } from '@shared/route';
 import type { GuideImage } from '@shared/questImages';
@@ -271,6 +271,8 @@ export function MapView(props: MapViewProps) {
       }
     }
     const c = props.colors;
+    // Once you're placed on this map, spawns are background: the other ones step back.
+    const placed = !!props.routeStart && insideDisplay(props.display, props.routeStart);
     for (const s of props.spawns) {
       const isMine = s.position === mine;
       const here = on(s.position);
@@ -280,8 +282,8 @@ export function MapView(props: MapViewProps) {
         // On another floor: dimmed, like every other marker that isn't on the floor shown.
         color: isMine ? '#ffffff' : '#000000',
         fillColor: c.spawn,
-        fillOpacity: here ? (isMine ? 1 : 0.8) : 0.22,
-        opacity: here ? 1 : 0.3,
+        fillOpacity: isMine && here ? 1 : placed ? (here ? 0.3 : 0.12) : here ? 0.8 : 0.22,
+        opacity: isMine && here ? 1 : placed ? (here ? 0.35 : 0.15) : here ? 1 : 0.3,
         interactive: true,
       })
         .bindTooltip((isMine ? 'Your spawn' : s.name ? `Spawn: ${escapeHtml(s.name)}` : 'PMC spawn') + floorNote(s.position), { direction: 'top' })
@@ -713,8 +715,8 @@ export function MapView(props: MapViewProps) {
 }
 
 /**
- * Elevator-style floor buttons on the map's right edge (top floor at the top). Each shows how many
- * objectives are left on it, and a dot marks the floor you're on.
+ * Elevator-style floor buttons on the map's right edge (top floor at the top). A small dot on the left
+ * marks floors with objectives left (how many is in the tooltip); a ring marks the floor you're on.
  */
 function FloorPicker(p: {
   floors: Floor[];
@@ -744,7 +746,7 @@ function FloorPicker(p: {
               onClick={() => p.onFloor(f.id)}
             >
               {labels.get(f.id)}
-              {n > 0 && <span className="floor-n">{n}</span>}
+              {n > 0 && <span className="floor-has" />}
               {f.id === you && <span className="floor-you" />}
             </button>
           );

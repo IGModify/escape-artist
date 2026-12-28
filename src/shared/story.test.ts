@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { activeSteps, chapterState, cleanWikitext, stepsUpTo, parseChapter, parseChapterIndex, parseStory, storyForMap, type WikiPage } from './story';
+import { activeSteps, chapterState, cleanWikitext, pathSteps, stepsUpTo, parseChapter, parseChapterIndex, parseStory, storyForMap, type WikiPage } from './story';
 import { StorySource } from './storySource';
 
 // Trimmed from the real wiki pages.
@@ -203,6 +203,18 @@ File:Blue Fire Woods Container.png|The wanted container
     // Ticking a step also counts as started; ticking every required step finishes it.
     expect(chapterState(c, new Set([c.steps[0]!.id]), none)).toBe('in-progress');
     expect(chapterState(c, new Set(c.steps.map((s) => s.id)), none)).toBe('done');
+  });
+});
+
+describe('pathSteps', () => {
+  const step = (id: string, branch: string | null) => ({ id, text: id, depth: 0, optional: false, maps: [], branch });
+  const c = { name: 'X', page: 'X', wikiUrl: '', start: null, steps: [step('a', null), step('b1', 'B'), step('c1', 'C'), step('c2', 'C')] } as unknown as Parameters<typeof pathSteps>[0];
+  it('leaves out the endings you did not take, so your own ending finishes the chapter', () => {
+    const none = new Set<string>();
+    expect(pathSteps(c, none)).toHaveLength(4);
+    expect(pathSteps(c, new Set(['a', 'b1'])).map((s) => s.id)).toEqual(['a', 'b1']);
+    expect(chapterState(c, new Set(['a', 'b1']), none)).toBe('done');
+    expect(chapterState(c, new Set(['a', 'c1']), none)).toBe('in-progress');
   });
 });
 

@@ -323,7 +323,8 @@ export function mapByNameId(maps: ApiMap[], nameId: string): ApiMap | null {
 }
 
 /** Is a game position inside a map drawing's bounds (`[[x, z], [x, z]]`), with a little margin? */
-function insideDisplay(d: MapDisplay, p: Vec3): boolean {
+/** Is a position on this map (with a small margin)? */
+export function insideDisplay(d: MapDisplay, p: Vec3): boolean {
   const [[x1, z1], [x2, z2]] = d.bounds;
   const mx = Math.abs(x2 - x1) * 0.05;
   const mz = Math.abs(z2 - z1) * 0.05;

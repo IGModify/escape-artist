@@ -156,3 +156,14 @@ export function floorSequence(points: Vec3[], floors: Floor[]): Floor[] {
 export function defaultFloor(floors: Floor[]): Floor | null {
   return floors.find((f) => !f.base && f.show) ?? floors.find((f) => f.base) ?? null;
 }
+
+/** Short text for the floors an objective is on: "Floor 2", "Floors 2, 3", "Tunnels"; '' for the base floor. */
+export function floorChip(on: Floor[]): string {
+  if (on.every((f) => f.base)) return '';
+  const nums = on.map((f) => (f.base ? null : floorNumber(f.name)));
+  if (nums.every((n) => n !== null)) {
+    const word = on.every((f) => /level/i.test(f.name)) ? 'Level' : 'Floor';
+    return `${word}${nums.length > 1 ? 's' : ''} ${[...nums].sort((a, b) => a! - b!).join(', ')}`;
+  }
+  return on.length > 2 ? `${on.length} floors` : on.map((f) => f.name).join(' / ');
+}

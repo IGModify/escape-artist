@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import {
   activeTasks,
   bringList,
   displayFor,
   extractsFor,
+  insideDisplay,
   questStates,
   MARKER_LABEL,
   isTransitTask,
@@ -22,10 +23,11 @@ import {
 import { mapExtracts, mapPois, type MapPoi } from '@shared/mapPois';
 import { mapBring, type BringSection } from '@shared/mapBring';
 import { GRID_M, gridSvg, isGrid } from '@shared/gridMaps';
-import { defaultFloor, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
+import { byRoute, shortObjective } from '@shared/questView';
+import { defaultFloor, floorChip, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
 import { imagesForObjective, type GuideImage } from '@shared/questImages';
 import { solveRoute } from '@shared/route';
-import { activeSteps, chapterState, stepsUpTo, storyForMap, type ChapterState, type StoryChapter, type StoryStart } from '@shared/story';
+import { activeSteps, chapterState, pathSteps, stepsUpTo, storyForMap, type ChapterState, type StoryChapter, type StoryStart } from '@shared/story';
 import type { ApiMap, ApiTask, TarkovData } from '@shared/tarkovTypes';
 import { GAME_MODE_LABEL, type GameMode, type MainState, type Settings, type Vec3 } from '@shared/types';
 import { COLOR_GROUPS, colorsFrom, DEFAULT_COLORS, exfilGlyph, glyph, type ColorKey } from './icons';
@@ -93,6 +95,8 @@ export function App() {
   };
 
   const [pickingStart, setPickingStart] = useState(false);
+  const [showQuests, setShowQuests] = useState<boolean>(() => load('showQuests', true));
+  const [showRoute, setShowRoute] = useState<boolean>(() => load('showRoute', true));
   const [showSpawns, setShowSpawns] = useState<boolean>(() => load('showSpawns', true));
   const [showExtracts, setShowExtracts] = useState<boolean>(() => load('showExtracts', true));
   const [showBd, setShowBd] = useState<boolean>(() => load('showBd', true));
@@ -166,6 +170,8 @@ export function App() {
     if (m) setMapId(m.id);
   }, [data, raidMapNameId]);
   useEffect(() => save('mapId', mapId), [mapId]);
+  useEffect(() => save('showQuests', showQuests), [showQuests]);
+  useEffect(() => save('showRoute', showRoute), [showRoute]);
   useEffect(() => save('showSpawns', showSpawns), [showSpawns]);
   useEffect(() => save('showBd', showBd), [showBd]);
   useEffect(() => save('showMarkers', showMarkers), [showMarkers]);
@@ -268,10 +274,10 @@ export function App() {
     return solveRoute(routeStart, targets, ends);
   }, [routeStart, required, done, extracts, settings]);
   const spawn = map && routeStart && settings ? nearestSpawn(map, routeStart, settings.faction) : null;
-  // Hiding extracts still keeps the one the route ends at, so the route never points at nothing.
+  // Hiding extracts still keeps the one a visible route ends at, so the route never points at nothing.
   const shownExtracts = useMemo(
-    () => (showExtracts ? extracts : extracts.filter((e) => e.id === route?.end?.id)),
-    [showExtracts, extracts, route],
+    () => (showExtracts ? extracts : showRoute ? extracts.filter((e) => e.id === route?.end?.id) : NO_EXTRACTS),
+    [showExtracts, showRoute, extracts, route],
   );
 
   // Multi-level maps (Labs, Factory, Reserve…): which floor is drawn. Starts on the map's default
@@ -309,15 +315,26 @@ export function App() {
       mapKey ? imagesForObjective(await api.getQuestImages(o.task.id, o.task.wikiLink), mapKey, o.objective.description) : [],
     [mapKey],
   );
-  /** "2nd Floor" for objectives off the ground (all floors their spots are on). */
-  const floorLabel = useCallback(
-    (o: MapObjective) => {
-      if (!floors.length) return '';
-      const names = [...new Set(o.locations.map((l) => floorOf(l, floors)!))];
-      return names.every((f) => f.base) ? '' : names.map((f) => f.name).join(' / ');
-    },
+  /** The floors an objective's spots are on, when any is off the ground. */
+  const floorsOn = useCallback(
+    (o: MapObjective) => (floors.length ? [...new Set(o.locations.map((l) => floorOf(l, floors)!))] : []),
     [floors],
   );
+  // What the quest list leads with: the route's first stop, or the extract once nothing is left. Only
+  // while your last position is on the map shown.
+  const here = !!routeStart && !!display && insideDisplay(display, routeStart);
+  const next = useMemo<NextStop | null>(() => {
+    if (!here || !routeStart || !route) return null;
+    const about = (at: Vec3) => ({
+      metres: Math.round(Math.hypot(at.x - routeStart.x, at.z - routeStart.z)),
+      floor: floorOf(at, floors)?.name ?? null,
+    });
+    const stop = route.stops[0];
+    const o = stop && objectives.find((x) => x.objective.id === stop.targetId);
+    if (stop && o) return { objective: o, extract: null, ...about(stop.point) };
+    const end = !stop && route.end;
+    return end ? { objective: null, extract: extracts.find((e) => e.id === end.id)?.name ?? 'Extract', ...about(end.point) } : null;
+  }, [here, routeStart, route, objectives, extracts, floors]);
 
   // Spawn points / kill zones kept on the map, per objective (marker click or quest-list button).
   const [pinned, setPinned] = useState<Set<string>>(() => new Set());
@@ -343,6 +360,24 @@ export function App() {
   const overlay = settings.mode === 'overlay';
   const set = (patch: Partial<Settings>) => void api.setSettings(patch);
 
+  // Everything that can be drawn on this map, for the Layers menu.
+  const layers: Layer[] = [
+    { label: 'Quests', icon: IC_QUESTS, on: showQuests, set: setShowQuests, title: 'Quest objectives' },
+    { label: 'Route', icon: IC_ROUTE, on: showRoute, set: setShowRoute, title: 'The route from your last position' },
+    { label: 'Spawns', icon: IC_SPAWNS, on: showSpawns, set: setShowSpawns, title: 'Spawn points for your side' },
+    { label: 'Extracts', icon: IC_EXTRACTS, on: showExtracts, set: setShowExtracts, title: 'Extracts (the one your route ends at stays visible)' },
+  ];
+  if (bdZones.length > 0)
+    layers.push({ label: 'Black Division', icon: IC_BD, on: showBd, set: setShowBd, title: 'Black Division spawn zones and squad sizes' });
+  if (pois.some((p) => p.kind === 'panel' || p.kind === 'button'))
+    layers.push({ label: 'Electrical panels', icon: IC_FIX, on: showFix, set: setShowFix, title: 'Panels to repair, and the pumping station drain button (approximate, from the wiki map)' });
+  if (pois.some((p) => p.kind === 'key' || p.kind === 'door'))
+    layers.push({ label: 'Keys and doors', icon: IC_POI, on: showKeys, set: setShowKeys, title: 'Where keys spawn and the doors they open (approximate, from the wiki map)' });
+  if (pois.some((p) => p.kind === 'toolset'))
+    layers.push({ label: 'Toolsets', icon: IC_TOOLSET, on: showToolsets, set: setShowToolsets, title: 'Where Toolsets spawn, for sure panel repairs' });
+  if (pois.some((p) => p.kind === 'charge'))
+    layers.push({ label: 'Explosive charges', icon: IC_CHARGE, on: showCharges, set: setShowCharges, title: 'Where SZ-1 charges spawn (they blow the metal gate)' });
+
   const mapPanel = (
     <div className="map-panel">
       {display ? (
@@ -350,9 +385,9 @@ export function App() {
           <MapView
             display={display}
             svgText={svgText}
-            objectives={showMarkers ? objectives : NO_OBJECTIVES}
+            objectives={showMarkers && showQuests ? objectives : NO_OBJECTIVES}
             done={done}
-            route={showMarkers ? route : null}
+            route={showMarkers && showRoute ? route : null}
             routeStart={routeStart}
             player={main.player}
             extracts={showMarkers ? shownExtracts : NO_EXTRACTS}
@@ -375,65 +410,7 @@ export function App() {
             <RouteSummary route={route} spawn={spawn} objectives={required} pickingStart={pickingStart} routeStart={routeStart} floors={floors} compact={overlay} />
             <div className="hud-right">
             <div className="hud-buttons hud-group">
-              <button
-                className={`hud-ic${showSpawns ? ' on' : ''}`}
-                onClick={() => setShowSpawns((v) => !v)}
-                title="Spawns: show or hide spawn points for your side"
-                aria-label="Spawns"
-                dangerouslySetInnerHTML={{ __html: IC_SPAWNS }}
-              />
-              {bdZones.length > 0 && (
-                <button
-                  className={`hud-ic${showBd ? ' on' : ''}`}
-                  onClick={() => setShowBd((v) => !v)}
-                  title="Black Division: show or hide their spawn zones and squad sizes"
-                  aria-label="Black Division"
-                  dangerouslySetInnerHTML={{ __html: IC_BD }}
-                />
-              )}
-              {pois.some(isFixPoi) && (
-                <button
-                  className={`hud-ic${showFix ? ' on' : ''}`}
-                  onClick={() => setShowFix((v) => !v)}
-                  title="Electrical panels to repair, and the pumping station drain button (approximate, from the wiki map)"
-                  aria-label="Electrical panels"
-                  dangerouslySetInnerHTML={{ __html: IC_FIX }}
-                />
-              )}
-              {pois.some((p) => p.kind === 'key' || p.kind === 'door') && (
-                <button
-                  className={`hud-ic${showKeys ? ' on' : ''}`}
-                  onClick={() => setShowKeys((v) => !v)}
-                  title="Keys: where keys spawn and the doors they open (approximate, from the wiki map)"
-                  aria-label="Keys"
-                  dangerouslySetInnerHTML={{ __html: IC_POI }}
-                />
-              )}
-              {pois.some((p) => p.kind === 'toolset') && (
-                <button
-                  className={`hud-ic${showToolsets ? ' on' : ''}`}
-                  onClick={() => setShowToolsets((v) => !v)}
-                  title="Toolsets: where Toolsets spawn, for sure panel repairs (off by default)"
-                  aria-label="Toolset spawns"
-                  dangerouslySetInnerHTML={{ __html: IC_TOOLSET }}
-                />
-              )}
-              {pois.some((p) => p.kind === 'charge') && (
-                <button
-                  className={`hud-ic${showCharges ? ' on' : ''}`}
-                  onClick={() => setShowCharges((v) => !v)}
-                  title="Explosive charges: where SZ-1 charges spawn (they blow the metal gate; off by default)"
-                  aria-label="Explosive charges"
-                  dangerouslySetInnerHTML={{ __html: IC_CHARGE }}
-                />
-              )}
-              <button
-                className={`hud-ic${showExtracts ? ' on' : ''}`}
-                onClick={() => setShowExtracts((v) => !v)}
-                title="Extracts: show or hide extracts (the one your route ends at stays visible)"
-                aria-label="Extracts"
-                dangerouslySetInnerHTML={{ __html: IC_EXTRACTS }}
-              />
+              <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
               <button
                 className={`hud-ic${pickingStart ? ' on' : ''}`}
                 onClick={() => setPickingStart((v) => !v)}
@@ -495,7 +472,9 @@ export function App() {
           story={storyHere}
           onStoryDone={(ids, d) => void api.setStoryDone(d && story ? withEarlierSteps(story.chapters, ids) : ids, d)}
           colors={colors}
-          floorLabel={floorLabel}
+          floorsOn={floorsOn}
+          next={next}
+          stops={here && route ? route.stops : NO_STOPS}
           pinned={pinned}
           onTogglePin={togglePin}
           mapKey={map?.normalizedName}
@@ -721,6 +700,57 @@ function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: str
   );
 }
 
+interface Layer {
+  label: string;
+  icon: string;
+  on: boolean;
+  set: (on: boolean) => void;
+  title: string;
+}
+
+/** "Layers" on the map: one named switch for each kind of thing drawn on it. */
+function LayersMenu(p: { layers: Layer[]; hidden: boolean; onShowAll: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    // Capture: Leaflet stops some of these before they reach the window.
+    window.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div className="ly" ref={root}>
+      <button className={`ly-btn${open ? ' open' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Choose what the map shows">
+        <span className="ly-ic" dangerouslySetInnerHTML={{ __html: IC_LAYERS }} />
+        Layers
+      </button>
+      {open && (
+        <div className="ly-pop" role="group" aria-label="Map layers">
+          {p.hidden && (
+            <div className="ly-hidden">
+              <span className="grow">All markers are hidden</span>
+              <button onClick={p.onShowAll}>Show</button>
+            </div>
+          )}
+          {p.layers.map((l) => (
+            <button key={l.label} className="ly-row" role="switch" aria-checked={l.on} disabled={p.hidden} title={l.title} onClick={() => l.set(!l.on)}>
+              <span className="ly-ic" dangerouslySetInnerHTML={{ __html: l.icon }} />
+              <span className="grow">{l.label}</span>
+              <span className={`ly-sw${l.on ? ' on' : ''}`} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function RouteSummary(p: {
   route: ReturnType<typeof solveRoute> | null;
   spawn: { name: string | null; distance: number } | null;
@@ -769,6 +799,34 @@ function KappaBadge({ task }: { task: ApiTask }) {
 const EYE_ON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 
+/** Where to go next: a quest objective, or the extract once nothing is left. */
+interface NextStop {
+  objective: MapObjective | null;
+  extract: string | null;
+  metres: number;
+  floor: string | null;
+}
+
+function NextStopCard({ next, mapName, colors }: { next: NextStop; mapName: string; colors: Record<ColorKey, string> }) {
+  const o = next.objective;
+  return (
+    <div className="next-card" title={o ? `${o.task.name}: ${o.objective.description}` : undefined}>
+      <span
+        className="next-ic"
+        style={{ '--c': o ? colors[o.kind] : colors.exfil } as CSSProperties}
+        dangerouslySetInnerHTML={{ __html: o ? glyph(o.kind, 16) : exfilGlyph(16) }}
+      />
+      <div className="next-body">
+        <div className="next-cap">{o ? 'Next stop' : 'Nearest extract'}</div>
+        <div className="next-text">{o ? shortObjective(o.objective.description, mapName) : next.extract}</div>
+      </div>
+      <div className="next-dist" title="Straight line from your last screenshot">
+        {next.metres.toLocaleString()} m{next.floor && <small>{next.floor}</small>}
+      </div>
+    </div>
+  );
+}
+
 function QuestPanel(p: {
   objectives: MapObjective[];
   done: Set<string>;
@@ -779,7 +837,10 @@ function QuestPanel(p: {
   story: ReturnType<typeof storyForMap>;
   onStoryDone: (stepIds: string[], done: boolean) => void;
   colors: Record<ColorKey, string>;
-  floorLabel: (o: MapObjective) => string;
+  floorsOn: (o: MapObjective) => Floor[];
+  next: NextStop | null;
+  /** The route's stops, to list quests in the order you reach them. */
+  stops: { targetId: string }[];
   pinned: Set<string>;
   onTogglePin: (objectiveId: string) => void;
   /** tarkov.dev normalizedName of the map shown, for the story start photos. */
@@ -815,7 +876,9 @@ function QuestPanel(p: {
     g.items.push(o);
     byTask.set(o.task.id, g);
   }
-  if (!p.mapName) return <div className="empty">Pick a map to see your quests there.</div>;
+  const mapName = p.mapName;
+  if (!mapName) return <div className="empty">Pick a map to see your quests there.</div>;
+  const nextCard = p.next && <NextStopCard next={p.next} mapName={mapName} colors={p.colors} />;
   const hiddenList = p.hiddenHere.length > 0 && (
     <section className="hidden-quests">
       <h4>Not tracked on {p.mapName}</h4>
@@ -832,6 +895,7 @@ function QuestPanel(p: {
   if (byTask.size === 0)
     return (
       <div className="list">
+        {nextCard}
         <div className="empty">No tracked quests on {p.mapName}. If that's wrong, check Settings → My quests.</div>
         {storySection}
         {hiddenList}
@@ -840,55 +904,65 @@ function QuestPanel(p: {
   const renderQuest = ({ task, items }: { task: ApiTask; items: MapObjective[] }) => (
     <section key={task.id} className="quest">
       <h3 className="quest-head">
-        <span className="grow">
+        <span className="q-title">
           {task.name} <KappaBadge task={task} /> <small>{task.trader.name}</small>
-        </span>
-        <span className="q-prog" title="Objectives ticked on this map">
-          {items.filter((o) => p.done.has(o.objective.id)).length}/{items.length}
         </span>
         <button
           className="icon hide-btn"
           title="Don't track this quest (hides it from the map, list, Bring list and route)"
+          aria-label={`Don't track ${task.name}`}
           onClick={() => p.onHide(task.id, true)}
           dangerouslySetInnerHTML={{ __html: EYE_OFF }}
         />
+        <span className="q-prog" title="Objectives ticked on this map">
+          {items.filter((o) => p.done.has(o.objective.id)).length}/{items.length}
+        </span>
       </h3>
-      {items.map((o) => (
-        <label key={o.objective.id} className={`obj${p.done.has(o.objective.id) ? ' done' : ''}`}>
-          <input type="checkbox" checked={p.done.has(o.objective.id)} onChange={() => p.onToggle(o.objective.id)} />
-          <span className="obj-ic" title={MARKER_LABEL[o.kind]} style={{ color: p.colors[o.kind] }} dangerouslySetInnerHTML={{ __html: glyph(o.kind, 14) }} />
-          <span>
-            {killCount(o.objective) !== null && (
-              <span className="obj-kills" title={`${killCount(o.objective)} kills needed`}>
-                ×{killCount(o.objective)}
+      {items.map((o) => {
+        const on = p.floorsOn(o);
+        const chip = floorChip(on);
+        return (
+          <label key={o.objective.id} className={`obj${p.done.has(o.objective.id) ? ' done' : ''}`}>
+            <input type="checkbox" checked={p.done.has(o.objective.id)} onChange={() => p.onToggle(o.objective.id)} />
+            <span className="obj-ic" title={MARKER_LABEL[o.kind]} style={{ color: p.colors[o.kind] }} dangerouslySetInnerHTML={{ __html: glyph(o.kind, 14) }} />
+            <span className="obj-text" title={o.objective.description}>
+              {killCount(o.objective) !== null && (
+                <span className="obj-kills" title={`${killCount(o.objective)} kills needed`}>
+                  ×{killCount(o.objective)}
+                </span>
+              )}
+              {shortObjective(o.objective.description, mapName)}
+              {o.objective.optional && <em> (optional)</em>}
+              {o.locations.length === 0 && <em className="muted"> · no map position</em>}
+              {(o.areas.length > 0 || o.spots.flat().length > 1) && (
+                <button
+                  className={`obj-pin${p.pinned.has(o.objective.id) ? ' on' : ''}`}
+                  title={o.areas.length > 0 ? 'Show the kill zone on the map' : 'Show every spawn point on the map'}
+                  onClick={(ev) => {
+                    ev.preventDefault(); // inside the objective's label: don't tick it off
+                    p.onTogglePin(o.objective.id);
+                  }}
+                >
+                  {o.areas.length > 0 ? 'Zone' : `Spawns (${o.spots.flat().length})`}
+                </button>
+              )}
+            </span>
+            {chip && (
+              <span className="obj-floor" title={on.map((f) => f.name).join(' / ')}>
+                {chip}
               </span>
             )}
-            {o.objective.description}
-            {o.objective.optional && <em> (optional)</em>}
-            {o.locations.length === 0 && <em className="muted"> · no map position</em>}
-            {p.floorLabel(o) && <span className="obj-floor"> · {p.floorLabel(o)}</span>}
-            {(o.areas.length > 0 || o.spots.flat().length > 1) && (
-              <button
-                className={`obj-pin${p.pinned.has(o.objective.id) ? ' on' : ''}`}
-                title={o.areas.length > 0 ? 'Show the kill zone on the map' : 'Show every spawn point on the map'}
-                onClick={(ev) => {
-                  ev.preventDefault(); // inside the objective's label: don't tick it off
-                  p.onTogglePin(o.objective.id);
-                }}
-              >
-                {o.areas.length > 0 ? 'Zone' : `Spawns (${o.spots.flat().length})`}
-              </button>
-            )}
-          </span>
-        </label>
-      ))}
+          </label>
+        );
+      })}
     </section>
   );
-  const groups = [...byTask.values()];
+  const groups = byRoute([...byTask.values()], p.stops);
   const regular = groups.filter((g) => !isTransitTask(g.task));
   const transit = groups.filter((g) => isTransitTask(g.task));
   return (
     <div className="list">
+      {nextCard}
       {regular.map(renderQuest)}
       {regular.length === 0 && <div className="empty">No other tracked quests on {p.mapName}.</div>}
       {transit.length > 0 && (
@@ -1307,7 +1381,7 @@ function ColorPreview({ k, c }: { k: ColorKey; c: string }) {
 }
 
 /** Story tab order: what you're doing, then what you can start, then what's finished. */
-const STATE_ORDER: Record<ChapterState, number> = { 'in-progress': 0, 'not-started': 1, done: 2 };
+const STATE_ORDER: ChapterState[] = ['in-progress', 'not-started', 'done'];
 
 const STATE_LABEL: Record<ChapterState, string> = { 'not-started': 'Not started', 'in-progress': 'In progress', done: 'Done' };
 
@@ -1361,95 +1435,130 @@ function StoryPanel(p: {
   storyStarted: Set<string>;
 }) {
   const { settings } = p;
+  const toggle = (
+    <label className="row">
+      <input type="checkbox" checked={settings.showStory} onChange={(e) => p.set({ showStory: e.target.checked })} />
+      Show main story steps for each map (checklist)
+    </label>
+  );
+  const about = (
+    <p className="muted">
+      The game logs don't record story progress and the wiki has no positions, so story steps are a checklist you tick yourself (saved per
+      game mode). Tick everything you've already done once here.
+    </p>
+  );
+  if (!settings.showStory || !p.story)
+    return (
+      <div className="list settings">
+        <section>
+          <h4>Main story</h4>
+          {toggle}
+          {about}
+          {settings.showStory && (p.storyError ? <div className="bad">{p.storyError}</div> : <div className="muted">Loading story chapters…</div>)}
+        </section>
+      </div>
+    );
+  const chapters = p.story.chapters.map((c) => ({ c, st: chapterState(c, p.storyDone, p.storyStarted) }));
   return (
     <div className="list settings">
+      {STATE_ORDER.map((state) => {
+        const group = chapters.filter((x) => x.st === state);
+        return (
+          group.length > 0 && (
+            <div key={state} className="story-group">
+              <h4>{STATE_LABEL[state]}</h4>
+              {group.map(({ c }) => (
+                <StoryChapterRow key={c.name} c={c} st={state} storyDone={p.storyDone} storyStarted={p.storyStarted} />
+              ))}
+            </div>
+          )
+        );
+      })}
       <section>
-        <h4>Main story</h4>
-        <label className="row">
-          <input type="checkbox" checked={settings.showStory} onChange={(e) => p.set({ showStory: e.target.checked })} />
-          Show main story steps for each map (checklist)
-        </label>
-        <p className="muted">
-          The game logs don't record story progress and the wiki has no positions, so story steps are a checklist you tick
-          yourself (saved per game mode). Tick everything you've already done once here.
-        </p>
-        {settings.showStory && p.storyError && !p.story && <div className="bad">{p.storyError}</div>}
-        {settings.showStory && !p.story && !p.storyError && <div className="muted">Loading story chapters…</div>}
-        {settings.showStory &&
-          [...(p.story?.chapters ?? [])]
-            .sort((a, b) => STATE_ORDER[chapterState(a, p.storyDone, p.storyStarted)] - STATE_ORDER[chapterState(b, p.storyDone, p.storyStarted)])
-            .map((c) => {
-            const ids = c.steps.map((s) => s.id);
-            const doneCount = ids.filter((id) => p.storyDone.has(id)).length;
-            const st = chapterState(c, p.storyDone, p.storyStarted);
-            // Where you are in the chapter: highlighted in the list.
-            const current = new Set(st === 'in-progress' ? activeSteps(c, p.storyDone).map((x) => x.id) : []);
-            const markedOnly = st === 'in-progress' && p.storyStarted.has(c.name) && doneCount === 0;
-            // The step you're on, shown without opening the chapter.
-            const nextStep = st === 'in-progress' ? (activeSteps(c, p.storyDone).find((x) => !x.optional) ?? null) : null;
-            return (
-              <details key={c.name} className="story-details">
-                <summary>
-                  {c.name} <span className={`story-state ${st === 'not-started' ? 'ns' : st === 'done' ? 'dn' : 'ip'}`}>{STATE_LABEL[st]}</span>{' '}
-                  <span className={doneCount === ids.length ? 'ok' : 'muted'}>
-                    {doneCount}/{ids.length}
-                  </span>
-                  {nextStep && (
-                    <span className="story-next">
-                      Next: {nextStep.text}
-                      {nextStep.maps.length > 0 && <span className="muted"> · {nextStep.maps.map(mapLabel).join(', ')}</span>}
-                    </span>
-                  )}
-                </summary>
-                {st === 'not-started' && c.start && (
-                  <div className="story-start">
-                    <b>How to start:</b> {c.start.intro}
-                    {c.start.options.length > 0 && (
-                      <ul>
-                        {c.start.options.map((o) => (
-                          <li key={o.text}>
-                            {o.text}
-                            {o.maps.length > 0 && <span className="muted"> · {o.maps.map(mapLabel).join(', ')}</span>}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-                <div className="row">
-                  {st === 'not-started' && <button onClick={() => void api.setStoryStarted(c.name, true)}>Mark started</button>}
-                  {markedOnly && <button onClick={() => void api.setStoryStarted(c.name, false)}>Mark not started</button>}
-                  <button onClick={() => void api.setStoryDone(ids, true)}>Mark chapter done</button>
-                  <button onClick={() => void api.setStoryDone(ids, false)}>Clear</button>
-                </div>
-                {c.steps.map((s, i) => {
-                  const branchStart = s.branch && s.branch !== c.steps[i - 1]?.branch;
-                  return (
-                    <div key={s.id}>
-                      {branchStart && <div className="story-branch">{s.branch}</div>}
-                      <label className={`obj${p.storyDone.has(s.id) ? ' done' : ''}${current.has(s.id) ? ' story-current' : ''}`} style={{ paddingLeft: s.depth * 16 }}>
-                        <input
-                          type="checkbox"
-                          checked={p.storyDone.has(s.id)}
-                          onChange={(e) => void api.setStoryDone(e.target.checked ? stepsUpTo(c, s.id) : [s.id], e.target.checked)}
-                        />
-                        <span>
-                          {s.text}
-                          {s.optional && <em> (optional)</em>}
-                          {s.maps.length > 0 && <span className="muted"> · {s.maps.map(mapLabel).join(', ')}</span>}
-                        </span>
-                      </label>
-                    </div>
-                  );
-                })}
-              </details>
-            );
-          })}
-        {settings.showStory && p.story && (
-          <p className="muted credit">Story chapters from the Escape from Tarkov Wiki (escapefromtarkov.fandom.com), CC BY-SA.</p>
-        )}
+        {toggle}
+        {about}
+        <p className="muted credit">Story chapters from the Escape from Tarkov Wiki (escapefromtarkov.fandom.com), CC BY-SA.</p>
       </section>
     </div>
+  );
+}
+
+/** One chapter: name, progress and the step you're on; opens to its steps and how to start it. */
+function StoryChapterRow({ c, st, storyDone, storyStarted }: { c: StoryChapter; st: ChapterState; storyDone: Set<string>; storyStarted: Set<string> }) {
+  const ids = c.steps.map((s) => s.id);
+  // Progress counts your own path: the endings you didn't take aren't missing steps.
+  const path = pathSteps(c, storyDone);
+  const doneCount = path.filter((s) => storyDone.has(s.id)).length;
+  const active = st === 'in-progress' ? activeSteps(c, storyDone) : [];
+  // Where you are in the chapter: highlighted in the list.
+  const current = new Set(active.map((x) => x.id));
+  const markedOnly = st === 'in-progress' && storyStarted.has(c.name) && doneCount === 0;
+  // The step you're on, shown without opening the chapter.
+  const nextStep = active.find((x) => !x.optional) ?? null;
+  const startMaps = [...new Set((c.start?.options ?? []).flatMap((o) => o.maps))];
+  const where = startMaps.length > 2 ? `${startMaps.length} maps` : startMaps.map(mapLabel).join(', ');
+  let meta: ReactNode = `${doneCount} of ${path.length}`;
+  if (st === 'not-started') meta = `${where ? `${where} · ` : ''}${path.length} steps`;
+  else if (st === 'done') meta = <span className="ok">Done</span>;
+  return (
+    <details className="story-details">
+      <summary>
+        <span className="story-title">{c.name}</span>
+        <span className="story-meta">{meta}</span>
+        {nextStep && (
+          <span className="story-next">
+            {nextStep.text}
+            {nextStep.maps.length > 0 && <span className="muted"> · {nextStep.maps.map(mapLabel).join(', ')}</span>}
+          </span>
+        )}
+        {st === 'in-progress' && (
+          <span className="story-bar">
+            <i style={{ width: `${(doneCount / Math.max(1, path.length)) * 100}%` }} />
+          </span>
+        )}
+      </summary>
+      {st === 'not-started' && c.start && (
+        <div className="story-start">
+          <b>How to start:</b> {c.start.intro}
+          {c.start.options.length > 0 && (
+            <ul>
+              {c.start.options.map((o) => (
+                <li key={o.text}>
+                  {o.text}
+                  {o.maps.length > 0 && <span className="muted"> · {o.maps.map(mapLabel).join(', ')}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="row">
+        {st === 'not-started' && <button onClick={() => void api.setStoryStarted(c.name, true)}>Mark started</button>}
+        {markedOnly && <button onClick={() => void api.setStoryStarted(c.name, false)}>Mark not started</button>}
+        <button onClick={() => void api.setStoryDone(ids, true)}>Mark chapter done</button>
+        <button onClick={() => void api.setStoryDone(ids, false)}>Clear</button>
+      </div>
+      {c.steps.map((s, i) => {
+        const branchStart = s.branch && s.branch !== c.steps[i - 1]?.branch;
+        return (
+          <div key={s.id}>
+            {branchStart && <div className="story-branch">{s.branch}</div>}
+            <label className={`obj${storyDone.has(s.id) ? ' done' : ''}${current.has(s.id) ? ' story-current' : ''}`} style={{ paddingLeft: s.depth * 16 }}>
+              <input
+                type="checkbox"
+                checked={storyDone.has(s.id)}
+                onChange={(e) => void api.setStoryDone(e.target.checked ? stepsUpTo(c, s.id) : [s.id], e.target.checked)}
+              />
+              <span>
+                {s.text}
+                {s.optional && <em> (optional)</em>}
+                {s.maps.length > 0 && <span className="muted"> · {s.maps.map(mapLabel).join(', ')}</span>}
+              </span>
+            </label>
+          </div>
+        );
+      })}
+    </details>
   );
 }
 
@@ -1472,6 +1581,7 @@ const NO_ZONES: BotZone[] = [];
 const NO_POIS: MapPoi[] = [];
 const NO_OBJECTIVES: MapObjective[] = [];
 const NO_EXTRACTS: { id: string; name: string | null; position: Vec3 }[] = [];
+const NO_STOPS: { targetId: string }[] = [];
 const NO_SPAWNS: { name: string | null; position: Vec3 }[] = [];
 /** All markers: an eye (shown) / a struck-out eye (hidden). */
 const IC_EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1490,6 +1600,9 @@ const IC_FIX = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stro
 const IC_POI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M18 5l2 2"/></svg>';
 /** Black Division: a diamond, matching their map marker. */
 const IC_BD = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><path d="M8 20v2h8v-2"/><path d="M12.5 17l-.5-1-.5 1h1z"/><path d="M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20"/></svg>';
+const IC_LAYERS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>';
+const IC_QUESTS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+const IC_ROUTE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h8"/></svg>';
 const IC_SPAWNS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>';
 const IC_EXTRACTS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h6v16h-6"/><path d="M10 16l4-4-4-4M4 12h10"/></svg>';
 const IC_START = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';

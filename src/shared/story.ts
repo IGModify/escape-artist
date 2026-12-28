@@ -299,12 +299,18 @@ export function stepsUpTo(c: StoryChapter, stepId: string): string[] {
   return c.steps.slice(0, i + 1).filter((st) => !st.branch || st.branch === branch).map((st) => st.id);
 }
 
+/** The chapter's steps on your path: once a step of one ending is ticked, the other endings don't count. */
+export function pathSteps(c: StoryChapter, done: Set<string>): StoryStep[] {
+  const chosen = new Set(c.steps.filter((s) => s.branch && done.has(s.id)).map((s) => s.branch!));
+  return chosen.size ? c.steps.filter((s) => !s.branch || chosen.has(s.branch)) : c.steps;
+}
+
 /**
  * Where a chapter is at. It's started once it was marked started, starts by itself, has any
  * step ticked, or the wiki says nothing about starting it; done once every required step is ticked.
  */
 export function chapterState(c: StoryChapter, done: Set<string>, started: Set<string>): ChapterState {
-  const required = c.steps.filter((s) => !s.optional);
+  const required = pathSteps(c, done).filter((s) => !s.optional);
   if (required.length > 0 && required.every((s) => done.has(s.id))) return 'done';
   if (!c.start || c.start.automatic || started.has(c.name) || c.steps.some((s) => done.has(s.id))) return 'in-progress';
   return 'not-started';

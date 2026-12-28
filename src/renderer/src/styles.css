@@ -47,8 +47,8 @@ select, input:not([type]) , input[type='text'] {
 .tabs button.on { background: #262a30; color: var(--text); }
 
 .body { flex: 1; min-height: 0; display: flex; }
-.windowed .body .map-panel { flex: 1 1 62%; border-right: 1px solid var(--line); }
-.windowed .body .side { flex: 1 1 38%; max-width: 480px; }
+.windowed .body .map-panel { flex: 1 1 0; min-width: 0; border-right: 1px solid var(--line); }
+.windowed .body .side { flex: 0 0 min(348px, 50%); }
 .overlay .body > * { flex: 1; }
 .side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
@@ -95,15 +95,10 @@ select, input:not([type]) , input[type='text'] {
 }
 .floor-btn:hover { background: #1f242a; color: var(--text); }
 .floor-btn.on { background: var(--accent); color: #111; }
-.floor-n {
-  position: absolute; top: -4px; left: -6px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
-  background: #f8fafc; color: #111; font: 700 9px/14px 'Segoe UI', sans-serif;
-}
 .floor-you {
   position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #fff;
   box-shadow: 0 0 0 1.5px #000;
 }
-.obj-floor { color: #c4b5fd; }
 .mk {
   position: relative; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
   background: rgba(12, 14, 16, 0.9); border: 2px solid var(--c); color: var(--c); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
@@ -180,7 +175,7 @@ select, input:not([type]) , input[type='text'] {
 .quest { border-left: 2px solid var(--line); padding-left: 8px; }
 .obj { display: flex; gap: 6px; align-items: flex-start; padding: 3px 0; cursor: pointer; }
 .obj input { margin-top: 3px; }
-.obj.done > span:last-child { text-decoration: line-through; opacity: 0.55; }
+.obj.done > span:not([class]), .obj.done > .obj-text { text-decoration: line-through; }
 .obj-ic { display: inline-flex; margin-top: 2px; }
 .muted { color: var(--muted); }
 em { color: var(--muted); }
@@ -201,9 +196,9 @@ em { color: var(--muted); }
 
 /* Hiding quests */
 .quest-head { display: flex; align-items: center; gap: 6px; }
-/* Rarely used: no box, faint until you hover the quest. */
-.hide-btn { padding: 2px 5px; color: var(--muted); opacity: 0.35; background: transparent; border-color: transparent; }
-.quest:hover .hide-btn, .hide-btn:focus { opacity: 1; }
+/* Rarely used: only there while you hover the quest (or reach it with the keyboard). */
+.hide-btn { padding: 2px 5px; color: var(--muted); opacity: 0; background: transparent; border-color: transparent; }
+.quest:hover .hide-btn, .hide-btn:focus-visible { opacity: 1; }
 .hide-btn:hover { color: var(--text); }
 .track-btn { padding: 2px 5px; color: var(--muted); }
 .track-btn.on { background: transparent; color: var(--ok); border-color: var(--line); }
@@ -347,7 +342,7 @@ em { color: var(--muted); }
 .update-banner { background: #14304a; }
 
 /* Story tab: the step you're on, under the chapter name. */
-.story-next { display: block; margin: 2px 0 0 14px; font-size: 12px; color: var(--text); opacity: 0.85; }
+.story-next { grid-column: 1 / 3; font-size: 12.5px; color: var(--text); opacity: 0.85; }
 /* Settings → Map colors collapsed to one line. */
 .colors-details > summary { cursor: pointer; list-style: none; }
 .colors-details > summary::-webkit-details-marker { display: none; }
@@ -421,13 +416,36 @@ select:focus, input:not([type]):focus, input[type='text']:focus { outline: none;
 .list h3 { font-size: 13px; font-weight: 600; }
 .list small { color: var(--muted); font-size: 11.5px; }
 
-/* Quests as soft cards with progress. */
-.quest { border-left: none; background: var(--card); border-radius: 10px; padding: 8px 10px 6px; margin-bottom: 8px; }
-.quest-head { margin-bottom: 2px; }
+/* Quests: a plain list with a hairline between them. */
+.list .quest { border-left: none; padding: 0 0 9px; margin-bottom: 9px; border-bottom: 1px solid var(--line); }
+.list .quest:last-child { border-bottom: none; }
+.list .quest-head { margin-bottom: 1px; }
+.list h3.quest-head { font-size: 13.5px; }
+.q-title { flex: 1; min-width: 0; }
+.quest .hide-btn { min-width: 24px; height: 22px; }
+.obj-text { flex: 1; min-width: 0; }
+.obj-floor {
+  flex: none; margin-top: 1px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 17px;
+  color: #c4b5fd; background: rgba(167, 139, 250, 0.13);
+}
+/* Where to go next, on top of the quests. */
+.next-card {
+  display: flex; align-items: center; gap: 11px; margin-bottom: 12px; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--surface));
+}
+.next-ic {
+  flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent);
+}
+.next-body { flex: 1; min-width: 0; }
+.next-cap { font-size: 11px; font-weight: 600; color: var(--accent); }
+.next-text { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.next-dist { flex: none; text-align: right; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.next-dist small { display: block; font-size: 11px; font-weight: 500; }
 .q-prog { font-size: 11px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .obj { padding: 4px 4px; margin: 0 -4px; border-radius: 6px; transition: background-color 0.12s ease; }
 .obj:hover { background: rgba(255, 255, 255, 0.03); }
-.obj.done > span:last-child { opacity: 0.5; }
+.obj.done > span { opacity: 0.5; }
 
 /* Round checkboxes (objectives, story steps, My quests). */
 .obj input[type='checkbox'], .row.task input[type='checkbox'] {
@@ -473,23 +491,37 @@ select:focus, input:not([type]):focus, input[type='text']:focus { outline: none;
 .hud-ic:hover { background: var(--raised-hover); color: #fff; }
 .hud-ic.on { background: #2f343b; color: var(--accent); border-color: transparent; }
 
-/* Floor panel: slim; counts inside each button (bottom-right), "you" dot stays top-right. */
+/* Floor panel: a dot on the left marks floors with objectives left, "you" stays top-right. */
 .floors-stack { background: rgba(26, 29, 33, 0.92); border: none; border-radius: 10px; padding: 3px; }
-.floor-btn { min-width: 32px; height: 26px; border-radius: 7px; font-weight: 600; font-size: 11.5px; padding: 0 8px; }
+.floor-btn { min-width: 36px; height: 30px; border-radius: 7px; font-weight: 600; font-size: 13px; padding: 0 11px; }
 .floor-btn:hover { background: var(--raised-hover); }
 .floor-btn.on { background: var(--accent); color: #15171a; }
-.floor-n {
-  top: auto; left: auto; right: 2px; bottom: 1px; min-width: 0; height: auto; padding: 0; background: none;
-  color: var(--accent); font: 600 9px/1 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
-}
-.floor-btn.on .floor-n { color: #15171a; }
+.floor-has { position: absolute; left: 5px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--accent); }
+.floor-btn.on .floor-has { background: #15171a; }
 
 /* Status line. */
 .status { background: var(--surface); border-top: 1px solid var(--line); color: #7d838b; }
 
-/* Story chapter rows. */
-.story-details { background: var(--card); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; }
-.story-details > summary { cursor: pointer; padding: 2px 0; }
+/* Story chapters, grouped by state: name and progress, the step you're on, a bar. */
+.story-group { margin-bottom: 14px; }
+.story-group > h4 { margin-bottom: 0; }
+.story-details { margin: 0; border-bottom: 1px solid var(--line); }
+.story-details:last-child { border-bottom: none; }
+.story-details[open] { padding-bottom: 8px; }
+.story-details > summary {
+  display: grid; grid-template-columns: 1fr auto 12px; gap: 2px 8px; align-items: center; padding: 8px 0; cursor: pointer; list-style: none;
+}
+.story-details > summary::-webkit-details-marker { display: none; }
+.story-details > summary::after {
+  content: ''; grid-column: 3; grid-row: 1; width: 5px; height: 5px; margin-left: 3px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); transition: transform 0.15s ease;
+}
+.story-details[open] > summary::after { transform: rotate(45deg); }
+.story-title { font-size: 13.5px; font-weight: 600; }
+.story-details > summary:hover .story-title { color: #fff; }
+.story-meta { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.story-bar { grid-column: 1 / -1; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.story-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
 
 /* Tab content fades in. */
 .side > .list, .side > .empty { animation: content-in 0.16s ease-out; }
@@ -609,3 +641,21 @@ select:focus, input:not([type]):focus, input[type='text']:focus { outline: none;
 .prestige h3 { margin: 0 0 6px; font-size: 16px; }
 .prestige p { margin: 0 0 14px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .prestige button { min-width: 96px; }
+/* Layers: a labelled button and a list of switches above it. */
+.map-hud:has(.ly-pop) { z-index: 700; }
+.ly-btn { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; font-size: 12.5px; color: var(--text); background: #2f343b; }
+.ly-btn.open, .ly-btn:hover { background: #3a3f47; }
+.ly-ic { flex: none; display: inline-flex; }
+.ly-pop {
+  position: absolute; right: 0; bottom: calc(100% + 6px); width: 214px; max-height: min(340px, calc(100vh - 170px)); overflow-y: auto;
+  padding: 5px; border-radius: 12px; background: rgba(36, 40, 46, 0.98); border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35); animation: mp-in 0.12s ease-out;
+}
+.ly-row { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; background: transparent; font-size: 13px; text-align: left; }
+.ly-row .ly-ic { color: #aab0b8; }
+.ly-row:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.ly-sw { flex: none; position: relative; width: 28px; height: 17px; border-radius: 9px; background: #4a5059; transition: background-color 0.15s ease; }
+.ly-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform 0.15s ease; }
+.ly-sw.on { background: var(--accent); }
+.ly-sw.on::after { transform: translateX(11px); }
+.ly-hidden { display: flex; align-items: center; gap: 8px; padding: 4px 4px 6px 8px; font-size: 12px; color: var(--muted); }

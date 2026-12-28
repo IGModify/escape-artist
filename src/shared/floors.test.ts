@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { defaultFloor, floorOf, floorSequence, floorsFor, onActiveFloor, type Floor } from './floors';
+import { defaultFloor, floorChip, floorOf, floorSequence, floorsFor, onActiveFloor, type Floor } from './floors';
 import type { MapDisplay } from './tarkovTypes';
 
 const p = (x: number, y: number, z: number) => ({ x, y, z });
@@ -25,6 +25,17 @@ describe('floors', () => {
   it('lists floors bottom to top, naming the base after the map', () => {
     expect(floors.map((f) => f.name)).toEqual(['Technical', 'First Level', 'Second Level']);
     expect(first.base).toBe(true);
+  });
+
+  it('names the floors of an objective in a few letters', () => {
+    const f = (name: string, base = false) => ({ ...first, name, base });
+    expect(floorChip([first])).toBe('');
+    expect(floorChip([])).toBe('');
+    expect(floorChip([second])).toBe('Level 2');
+    expect(floorChip([f('3rd Floor'), f('2nd Floor')])).toBe('Floors 2, 3');
+    expect(floorChip([f('Ground', true), f('2nd Floor')])).toBe('Ground / 2nd Floor');
+    expect(floorChip([tech])).toBe('Technical');
+    expect(floorChip([f('Ground', true), f('2nd Floor'), f('Bunkers')])).toBe('3 floors');
   });
 
   it('puts positions on the right floor by height and building outline', () => {
