@@ -82,7 +82,7 @@ export function floorsFor(d: MapDisplay): Floor[] {
   const base: Floor = {
     id: 'base',
     // Match the map's own naming: Labs has "Second Level", so its base is the "First Level".
-    name: layers.some((l) => /\blevel$/i.test(l.name)) ? 'First Level' : 'Ground',
+    name: d.baseName ?? (layers.some((l) => /\blevel$/i.test(l.name)) ? 'First Level' : 'Ground'),
     base: true,
     svgLayer: d.svgLayer,
     tilePath: d.tilePath,

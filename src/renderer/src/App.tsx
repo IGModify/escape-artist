@@ -21,6 +21,7 @@ import {
 } from '@shared/questLogic';
 import { mapExtracts, mapPois, type MapPoi } from '@shared/mapPois';
 import { mapBring, type BringSection } from '@shared/mapBring';
+import { GRID_M, gridSvg, isGrid } from '@shared/gridMaps';
 import { defaultFloor, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
 import { imagesForObjective, type GuideImage } from '@shared/questImages';
 import { solveRoute } from '@shared/route';
@@ -190,6 +191,7 @@ export function App() {
     setSvgText(null);
     setSvgError(null);
     if (!display?.svgPath) return;
+    if (isGrid(display)) return setSvgText(gridSvg(display));
     let alive = true;
     api.getSvg(display.svgPath).then(
       (t) => alive && setSvgText(t),
@@ -458,6 +460,7 @@ export function App() {
             </div>
             </div>
           </div>
+          {isGrid(display) && <div className="map-note">No drawing of this map yet · grid squares are {GRID_M} m</div>}
           {svgError && <div className="map-msg">Map image failed to load: {svgError}</div>}
         </>
       ) : (

@@ -79,6 +79,8 @@ export interface MapDisplay {
   minZoom?: number;
   maxZoom?: number;
   tileSize?: number;
+  /** Name of the base floor when "Ground" would be wrong (our own grid maps). */
+  baseName?: string;
   /** Heights that belong to the base (ground) floor. */
   heightRange?: [number, number];
   /** Extra floors (upper levels, basements); see floors.ts. */

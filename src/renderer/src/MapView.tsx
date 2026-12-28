@@ -760,7 +760,7 @@ function shortLabels(floors: Floor[]): Map<string, string> {
   const below = floors.filter((f) => f.level < 0).reverse(); // nearest the ground first
   for (const f of floors) {
     const num = /\b(\d+)(?:st|nd|rd|th)\b/i.exec(f.name)?.[1];
-    if (f.base) out.set(f.id, f.name === 'First Level' ? '1' : 'G');
+    if (f.base) out.set(f.id, f.name === 'First Level' ? '1' : f.name.charAt(0));
     else if (f.level < 0) out.set(f.id, below.length === 1 ? 'B' : `B${below.indexOf(f) + 1}`);
     else if (num) out.set(f.id, num);
     else if (Number.isInteger(f.level)) out.set(f.id, String(f.level + 1));

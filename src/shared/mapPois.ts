@@ -71,6 +71,8 @@ const BY_MAP: Record<string, MapPoi[]> = {
 const EXTRACTS: Record<string, { id: string; name: string; faction: string; position: Vec3 }[]> = {
   // At the end of the pier, behind the Pier door. Boat seats depend on how many entered the raid.
   terminal: [{ id: 'terminal-zubr-boat', name: 'Zubr Boat', faction: 'pmc', position: { x: -297, y: Y, z: 79 } }],
+  // tarkov.dev lists this one as a transit, which the app doesn't draw; here it's a way out.
+  'end-of-the-line': [{ id: 'eol-transit-woods', name: 'Transit to Woods', faction: 'shared', position: { x: 9.9, y: 26.4, z: 38.3 } }],
 };
 
 /** Extra extracts for a map (normalizedName). */
