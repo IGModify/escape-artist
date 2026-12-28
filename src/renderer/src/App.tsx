@@ -23,9 +23,10 @@ import {
 } from '@shared/questLogic';
 import { mapExtracts, mapPois, type MapPoi } from '@shared/mapPois';
 import { mapBring, type BringSection } from '@shared/mapBring';
-import { GRID_M, gridSvg, isGrid } from '@shared/gridMaps';
+import { GRID_M, gridSvg, isGrid, planFor } from '@shared/gridMaps';
 import { byRoute, questsLeft, screenBearing, shortObjective } from '@shared/questView';
 import { extractInfo, extractNeeds, type ExtractInfo } from '@shared/extractInfo';
+import { PlanView } from './PlanView';
 import { toneMap } from '@shared/mapTone';
 import { keepList, upcomingTasks, type KeepItem } from '@shared/keep';
 import { defaultFloor, floorChip, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
@@ -196,6 +197,18 @@ export function App() {
   const maps = useMemo(() => (data ? playableMaps(data.maps, data.display) : []), [data]);
   const map = maps.find((m) => m.id === mapId) ?? null;
   const display = useMemo(() => (data && map ? displayFor(data.display, map) : null), [data, map]);
+
+  // A map without a drawing opens on its in-game floor plan; the grid with your position is one click away.
+  const plan = display ? planFor(display) : null;
+  const [planOn, setPlanOn] = useState<boolean>(() => load('floorPlan', true));
+  const [planFailed, setPlanFailed] = useState(false);
+  const showPlan = !!plan && planOn && !planFailed;
+  const choosePlan = (on: boolean) => {
+    setPlanOn(on);
+    setPlanFailed(false);
+    setPickingStart(false);
+    save('floorPlan', on);
+  };
 
   useEffect(() => {
     setSvgText(null);
@@ -394,11 +407,13 @@ export function App() {
     layers.push({ label: 'Explosive charges', icon: IC_CHARGE, on: showCharges, set: setShowCharges, title: 'Where SZ-1 charges spawn (they blow the metal gate)' });
 
   const questCount = map ? (questsOn.get(map.id) ?? 0) : 0;
+  const gridNote = !display || !isGrid(display) || showPlan ? null
+    : `${planFailed ? "The floor plan couldn't be loaded" : 'No drawing of this map yet'} · grid squares are ${GRID_M} m`;
   const mapPanel = (
     <div className="map-panel">
       {display ? (
         <>
-          <MapView
+          {showPlan ? <PlanView plan={plan} onError={() => setPlanFailed(true)} /> : <MapView
             display={display}
             svgText={svgText}
             objectives={showMarkers && showQuests ? objectives : NO_OBJECTIVES}
@@ -421,17 +436,28 @@ export function App() {
             pickingStart={pickingStart}
             onPickStart={onPickStart}
             onToggleDone={toggleDone}
-          />
-          {!overlay && map && (
+          />}
+          {!overlay && map && !showPlan && (
             <div className="map-title">
               <b>{map.name}</b>
               <RouteSummary quests={questCount} route={here ? route : null} spawn={spawn} routeStart={routeStart} floors={floors} />
-              {isGrid(display) && <span>No drawing of this map yet · grid squares are {GRID_M} m</span>}
+              {gridNote && <span>{gridNote}</span>}
             </div>
           )}
           <div className="map-hud">
-            {!route && required.length > 0 && <div className="hud-text">{SHOT_HINT}</div>}
-            <div className="hud-right">
+            {plan && (
+              <div className="seg plan-seg" role="group" aria-label="Map view">
+                <button className={showPlan ? 'on' : ''} aria-pressed={showPlan} title="The in-game floor plan, without markers" onClick={() => choosePlan(true)}>
+                  Floor plan
+                </button>
+                <button className={showPlan ? '' : 'on'} aria-pressed={!showPlan} title="Your position, spawns and extracts on a grid" onClick={() => choosePlan(false)}>
+                  Grid
+                </button>
+              </div>
+            )}
+            {showPlan && <div className="plan-note">No markers here. Grid shows your position.</div>}
+            {!showPlan && !route && required.length > 0 && <div className="hud-text">{SHOT_HINT}</div>}
+            {!showPlan && <div className="hud-right">
             <div className="hud-buttons hud-group">
               <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
               <button
@@ -458,9 +484,9 @@ export function App() {
               <button className="hud-ic" onClick={turnMap} title="Rotate the map 90° clockwise" aria-label="Rotate map" dangerouslySetInnerHTML={{ __html: IC_ROTATE }} />
             )}
             </div>
-            </div>
+            </div>}
           </div>
-          {overlay && isGrid(display) && <div className="map-note">No drawing of this map yet · grid squares are {GRID_M} m</div>}
+          {overlay && gridNote && <div className="map-note">{gridNote}</div>}
           {svgError && <div className="map-msg">Map image failed to load: {svgError}</div>}
         </>
       ) : (

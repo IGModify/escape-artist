@@ -842,6 +842,9 @@ button:focus-visible, summary:focus-visible { outline: 1px solid var(--accent); 
 /* Bring tab: this raid, or the items to keep as a stash grid. */
 .seg { display: flex; margin: 0 0 14px; border: 1px solid var(--hair); }
 .seg button { flex: 1; height: 30px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); font: 600 14px/1 var(--hd); }
+.plan-seg { margin: 0; background: var(--float); pointer-events: auto; }
+.plan-note { align-self: center; color: var(--muted); font: 500 13px/1.25 var(--hd); }
+.plan-seg button { padding: 0 12px; white-space: nowrap; }
 .seg button.on { background: var(--sel); color: var(--sel-text); }
 .keep h4 { display: flex; }
 .keep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; }

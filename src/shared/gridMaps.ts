@@ -31,6 +31,27 @@ const GRID_MAPS: Record<string, MapDisplay> = {
   },
 };
 
+/** A picture to look at until there's a drawing. Not to scale, so it carries no markers. */
+export interface FloorPlan {
+  url: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+// The game's own floor plan, loaded from the wiki. It's drawn at an angle: positions can't be put on it.
+const PLANS: Record<string, FloorPlan> = {
+  'end-of-the-line': {
+    url: 'https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/7/75/End_of_the_Line_Ingame_Map.png/revision/latest?cb=20261226211740&th=1',
+    width: 2048,
+    height: 2048,
+    alt: 'In-game floor plan of the research center',
+  },
+};
+
+/** The picture for a map that only has a grid; gone as soon as the map has a drawing. */
+export const planFor = (d: MapDisplay): FloorPlan | null => (isGrid(d) ? (PLANS[d.key] ?? null) : null);
+
 export const gridDisplay = (normalizedName: string): MapDisplay | null => GRID_MAPS[normalizedName] ?? null;
 export const isGrid = (d: MapDisplay) => !!d.svgPath?.startsWith(PREFIX);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { floorOf, floorsFor } from './floors';
-import { gridSvg, isGrid } from './gridMaps';
+import { gridSvg, isGrid, planFor } from './gridMaps';
 import { displayFor } from './questLogic';
 import type { ApiMap } from './tarkovTypes';
 
@@ -11,6 +11,9 @@ describe('grid maps', () => {
     expect(isGrid(displayFor([], map)!)).toBe(true);
     const drawn = [{ normalizedName: 'end-of-the-line', maps: [{ key: 'eol', projection: 'interactive', svgPath: 'https://x/eol.svg', bounds: [[1, 0], [0, 1]] as [[number, number], [number, number]] }] }];
     expect(displayFor(drawn, map)!.key).toBe('eol');
+    expect(planFor(displayFor([], map)!)?.url).toContain('End_of_the_Line');
+    expect(planFor(displayFor(drawn, map)!)).toBeNull();
+    expect(planFor({ ...displayFor(drawn, map)!, key: 'end-of-the-line' })).toBeNull();
     expect(displayFor([], { ...map, normalizedName: 'unknown' })).toBeNull();
   });
   it('puts its points on floors by height and draws 1 unit per metre', () => {
