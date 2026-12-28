@@ -27,6 +27,7 @@ import { GRID_M, gridSvg, isGrid } from '@shared/gridMaps';
 import { byRoute, questsLeft, screenBearing, shortObjective } from '@shared/questView';
 import { extractInfo, extractNeeds, type ExtractInfo } from '@shared/extractInfo';
 import { toneMap } from '@shared/mapTone';
+import { keepList, upcomingTasks, type KeepItem } from '@shared/keep';
 import { defaultFloor, floorChip, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
 import { imagesForObjective, type GuideImage } from '@shared/questImages';
 import { solveRoute } from '@shared/route';
@@ -246,6 +247,12 @@ export function App() {
   const required = useMemo(() => objectives.filter((o) => !o.objective.optional), [objectives]);
   const colors = useMemo(() => colorsFrom(main?.settings.markerColors), [main?.settings.markerColors]);
   const bring = useMemo(() => bringList(objectives), [objectives]);
+  // Items to hold on to, for tracked quests and the ones right after your active quests.
+  const keepNow = useMemo(() => keepList(tracked, done), [tracked, done]);
+  const keepNext = useMemo(() => {
+    if (!questLog || !manual) return NO_KEEP;
+    return keepList(upcomingTasks(tasks, questStates(tasks, questLog, manual), questLog).filter((t) => !hidden.has(t.id)), done);
+  }, [tasks, questLog, manual, hidden, done]);
   const bringExtra = useMemo(() => (map ? mapBring(map.normalizedName) : NO_BRING), [map]);
   const extracts = useMemo(
     () =>
@@ -495,7 +502,7 @@ export function App() {
           mapKey={map?.normalizedName}
         />
       ) : null}
-      {tab === 'loadout' && <LoadoutPanel bring={bring} extra={bringExtra} />}
+      {tab === 'loadout' && <LoadoutPanel bring={bring} extra={bringExtra} keepNow={keepNow} keepNext={keepNext} onHandedIn={toggleDone} />}
       {tab === 'story' && (
         <StoryPanel
           settings={settings}
@@ -1116,11 +1123,115 @@ function MapBring({ sections }: { sections: BringSection[] }) {
   );
 }
 
-function LoadoutPanel(p: { bring: ReturnType<typeof bringList>; extra: BringSection[] }) {
+const NO_KEEP: KeepItem[] = [];
+
+/** Items as a stash grid: how many are wanted, a tick for found in raid. Click one for its quests. */
+function KeepGrid(p: { title: string; list: KeepItem[]; onHandedIn: (objectiveId: string) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [broken, setBroken] = useState<Set<string>>(() => new Set());
+  if (!p.list.length) return null;
+  const sel = p.list.find((e) => e.key === open);
+  const left = p.list.filter((e) => e.left > 0).length;
+  return (
+    <section className="keep">
+      <h4>
+        <span className="grow">{p.title}</span>
+        {left} item{left === 1 ? '' : 's'}
+      </h4>
+      <div className="keep-grid">
+        {p.list.map((e) => {
+          const it = e.items[0]!;
+          return (
+            <button
+              key={e.key}
+              className={`slot keep-slot${e.key === open ? ' sel' : ''}${e.left ? '' : ' gone'}`}
+              title={`${e.label}${e.foundInRaid ? ' (found in raid)' : ''}`}
+              aria-expanded={e.key === open}
+              onClick={() => setOpen(e.key === open ? null : e.key)}
+            >
+              {it.iconLink && !broken.has(it.id) ? (
+                <img src={it.iconLink} alt={e.label} loading="lazy" decoding="async" onError={() => setBroken((b) => new Set(b).add(it.id))} />
+              ) : (
+                <span className="keep-name">{it.shortName}</span>
+              )}
+              {e.items.length > 1 && <span className="keep-any">any</span>}
+              {e.foundInRaid && <span className="keep-fir" dangerouslySetInnerHTML={{ __html: IC_TICK }} />}
+              <b>{e.left ? `×${e.left}` : '✓'}</b>
+            </button>
+          );
+        })}
+      </div>
+      {sel && (
+        <div className="keep-info">
+          <div className="keep-title">{sel.label}</div>
+          <div className="muted">{sel.foundInRaid ? 'Must be found in raid' : "Doesn't have to be found in raid"}</div>
+          {sel.items.length > 1 && (
+            <div className="muted">
+              Any of: {sel.items.slice(0, 12).map((i) => i.shortName).join(', ')}
+              {sel.items.length > 12 && ` and ${sel.items.length - 12} more`}
+            </div>
+          )}
+          {sel.uses.map((u) => (
+            <label key={u.objectiveId} className={`obj${u.done ? ' done' : ''}`} title="Tick it once you've handed these in">
+              <input type="checkbox" checked={u.done} onChange={() => p.onHandedIn(u.objectiveId)} />
+              <span className="obj-text">
+                {u.task.name} <span className="muted">· {u.task.trader.name}</span>
+              </span>
+              <span className="q-prog">×{u.count}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LoadoutPanel(p: {
+  bring: ReturnType<typeof bringList>;
+  extra: BringSection[];
+  keepNow: KeepItem[];
+  keepNext: KeepItem[];
+  onHandedIn: (objectiveId: string) => void;
+}) {
+  const [keep, setKeep] = useState<boolean>(() => load('bringKeep', false));
+  const show = (on: boolean) => {
+    setKeep(on);
+    save('bringKeep', on);
+  };
+  return (
+    <div className="list">
+      <div className="seg" role="group" aria-label="What to list">
+        <button className={keep ? '' : 'on'} aria-pressed={!keep} title="What to take into this raid" onClick={() => show(false)}>
+          This raid
+        </button>
+        <button className={keep ? 'on' : ''} aria-pressed={keep} title="Items your quests want handed in: don't sell these" onClick={() => show(true)}>
+          Keep
+        </button>
+      </div>
+      {!keep && <RaidBring bring={p.bring} extra={p.extra} />}
+      {keep && (
+        <>
+          <KeepGrid title="For quests you have" list={p.keepNow} onHandedIn={p.onHandedIn} />
+          <KeepGrid title="For the quests after those" list={p.keepNext} onHandedIn={p.onHandedIn} />
+          {p.keepNow.length + p.keepNext.length > 0 ? (
+            <p className="muted keep-note">
+              <span className="keep-fir" dangerouslySetInnerHTML={{ __html: IC_TICK }} /> Found in raid only. Items leave the list when their quest is
+              finished; the app can't see your stash. Hideout items aren't included.
+            </p>
+          ) : (
+            <div className="empty">Your quests don't need any items handed in.</div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function RaidBring(p: { bring: ReturnType<typeof bringList>; extra: BringSection[] }) {
   if (p.bring.length === 0 && p.extra.length === 0) return <div className="empty">Nothing special to bring for your quests on this map.</div>;
   const titles = { place: 'Items to place', key: 'Keys', use: 'Items to use', weapon: 'Required weapons' } as const;
   return (
-    <div className="list">
+    <>
       <MapBring sections={p.extra} />
       {(Object.keys(titles) as (keyof typeof titles)[]).map((k) => {
         const rows = p.bring.filter((b) => b.kind === k);
@@ -1145,7 +1256,7 @@ function LoadoutPanel(p: { bring: ReturnType<typeof bringList>; extra: BringSect
           </section>
         );
       })}
-    </div>
+    </>
   );
 }
 
@@ -1697,6 +1808,7 @@ const IC_FIX = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stro
 const IC_POI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M18 5l2 2"/></svg>';
 /** Black Division: a diamond, matching their map marker. */
 const IC_BD = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><path d="M8 20v2h8v-2"/><path d="M12.5 17l-.5-1-.5 1h1z"/><path d="M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20"/></svg>';
+const IC_TICK = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const IC_LAYERS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>';
 const IC_QUESTS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
 const IC_ROUTE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h8"/></svg>';

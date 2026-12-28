@@ -839,6 +839,29 @@ button:focus-visible, summary:focus-visible { outline: 1px solid var(--accent); 
 .bring-tag { border-radius: 2px; }
 .bring-name { font: 600 15px/1.25 var(--hd); font-stretch: 92%; }
 
+/* Bring tab: this raid, or the items to keep as a stash grid. */
+.seg { display: flex; margin: 0 0 14px; border: 1px solid var(--hair); }
+.seg button { flex: 1; height: 30px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); font: 600 14px/1 var(--hd); }
+.seg button.on { background: var(--sel); color: var(--sel-text); }
+.keep h4 { display: flex; }
+.keep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; }
+.keep-slot { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; overflow: hidden; border-radius: 0; border-color: #57544a; color: var(--text); }
+.keep-slot:hover { background: linear-gradient(135deg, #37372f, #1d1d1a); border-color: #7a7666; }
+.keep-slot.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.keep-slot.gone { opacity: 0.4; }
+.keep-slot img { width: 84%; height: 84%; }
+.keep-slot b { position: absolute; right: 4px; bottom: 2px; font: 600 14px/1.1 var(--hd); text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
+.keep-name { padding: 0 3px; font: 500 11px/1.15 var(--hd); text-align: center; overflow-wrap: anywhere; }
+.keep-any { position: absolute; left: 4px; top: 2px; font: 600 11.5px/1.2 var(--hd); color: var(--accent); text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.keep-fir { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); color: var(--sel-text); }
+.keep-slot .keep-fir { position: absolute; left: 3px; bottom: 3px; }
+.keep-info { margin-top: 6px; padding: 10px 12px 6px; border: 1px solid var(--hair); background: #0c0c0a; font-size: 12.5px; }
+.keep-title { font: 600 16px/1.2 var(--hd); font-stretch: 92%; }
+.keep-info .obj { margin: 4px 0 0; align-items: center; }
+.keep-info .obj input[type='checkbox'] { margin-top: 0; }
+.keep-note { margin: 0; font-size: 12px; }
+.keep-note .keep-fir { vertical-align: -2px; }
+
 /* Story and settings. */
 .story-group > h4 { padding: 6px 0 8px; border-bottom: 1px solid var(--hair); }
 .list .story-group > h4 { color: var(--text); font-size: 14px; }
