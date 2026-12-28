@@ -47,7 +47,7 @@ export function gridSvg(d: MapDisplay): string {
   };
   const path = lines(right, left, (x) => `M${left - x} 0V${h}`) + lines(top, bottom, (z) => `M0 ${z - top}H${w}`);
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><g id="Grid"><rect width="${w}" height="${h}" fill="#1b2027"/>` +
-    `<path d="${path}" fill="none" stroke="#333b46" stroke-width="0.6"/></g></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><g id="Grid"><rect width="${w}" height="${h}" fill="#151513"/>` +
+    `<path d="${path}" fill="none" stroke="#45433b" stroke-width="0.6"/></g></svg>`
   );
 }

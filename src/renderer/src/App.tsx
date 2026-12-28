@@ -13,6 +13,7 @@ import {
   mapForPosition,
   nearestSpawn,
   objectivesForMap,
+  objectiveItem,
   blackDivisionZones,
   isRareMap,
   playableMaps,
@@ -23,7 +24,9 @@ import {
 import { mapExtracts, mapPois, type MapPoi } from '@shared/mapPois';
 import { mapBring, type BringSection } from '@shared/mapBring';
 import { GRID_M, gridSvg, isGrid } from '@shared/gridMaps';
-import { byRoute, shortObjective } from '@shared/questView';
+import { byRoute, questsLeft, screenBearing, shortObjective } from '@shared/questView';
+import { extractInfo, extractNeeds, type ExtractInfo } from '@shared/extractInfo';
+import { toneMap } from '@shared/mapTone';
 import { defaultFloor, floorChip, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
 import { imagesForObjective, type GuideImage } from '@shared/questImages';
 import { solveRoute } from '@shared/route';
@@ -200,7 +203,7 @@ export function App() {
     if (isGrid(display)) return setSvgText(gridSvg(display));
     let alive = true;
     api.getSvg(display.svgPath).then(
-      (t) => alive && setSvgText(t),
+      (t) => alive && setSvgText(toneMap(t)),
       (e: Error) => alive && setSvgError(e.message),
     );
     return () => {
@@ -238,6 +241,8 @@ export function App() {
     () => (map ? active.filter((t) => hidden.has(t.id) && objectivesForMap([t], map.id).length > 0) : []),
     [active, hidden, map],
   );
+  // Quests with something left on each map, for the map picker and the headings.
+  const questsOn = useMemo(() => new Map(maps.map((m) => [m.id, questsLeft(objectivesForMap(tracked, m.id), done)])), [maps, tracked, done]);
   const required = useMemo(() => objectives.filter((o) => !o.objective.optional), [objectives]);
   const colors = useMemo(() => colorsFrom(main?.settings.markerColors), [main?.settings.markerColors]);
   const bring = useMemo(() => bringList(objectives), [objectives]);
@@ -245,7 +250,9 @@ export function App() {
   const extracts = useMemo(
     () =>
       map && settings
-        ? [...extractsFor(map, settings.faction), ...mapExtracts(map.normalizedName).filter((e) => e.faction === 'shared' || e.faction === settings.faction)]
+        ? [...extractsFor(map, settings.faction), ...mapExtracts(map.normalizedName).filter((e) => e.faction === 'shared' || e.faction === settings.faction)].map(
+            (e) => ({ ...e, info: extractInfo(map.normalizedName, e.name, settings.faction) }),
+          )
         : [],
     [map, settings],
   );
@@ -324,17 +331,18 @@ export function App() {
   // while your last position is on the map shown.
   const here = !!routeStart && !!display && insideDisplay(display, routeStart);
   const next = useMemo<NextStop | null>(() => {
-    if (!here || !routeStart || !route) return null;
+    if (!here || !routeStart || !route || !display) return null;
     const about = (at: Vec3) => ({
       metres: Math.round(Math.hypot(at.x - routeStart.x, at.z - routeStart.z)),
       floor: floorOf(at, floors)?.name ?? null,
+      bearing: screenBearing(display, turn, routeStart, at),
     });
     const stop = route.stops[0];
     const o = stop && objectives.find((x) => x.objective.id === stop.targetId);
     if (stop && o) return { objective: o, extract: null, ...about(stop.point) };
     const end = !stop && route.end;
-    return end ? { objective: null, extract: extracts.find((e) => e.id === end.id)?.name ?? 'Extract', ...about(end.point) } : null;
-  }, [here, routeStart, route, objectives, extracts, floors]);
+    return end ? { objective: null, extract: extracts.find((e) => e.id === end.id) ?? null, ...about(end.point) } : null;
+  }, [here, routeStart, route, objectives, extracts, floors, display, turn]);
 
   // Spawn points / kill zones kept on the map, per objective (marker click or quest-list button).
   const [pinned, setPinned] = useState<Set<string>>(() => new Set());
@@ -378,6 +386,7 @@ export function App() {
   if (pois.some((p) => p.kind === 'charge'))
     layers.push({ label: 'Explosive charges', icon: IC_CHARGE, on: showCharges, set: setShowCharges, title: 'Where SZ-1 charges spawn (they blow the metal gate)' });
 
+  const questCount = map ? (questsOn.get(map.id) ?? 0) : 0;
   const mapPanel = (
     <div className="map-panel">
       {display ? (
@@ -406,8 +415,15 @@ export function App() {
             onPickStart={onPickStart}
             onToggleDone={toggleDone}
           />
+          {!overlay && map && (
+            <div className="map-title">
+              <b>{map.name}</b>
+              <RouteSummary quests={questCount} route={here ? route : null} spawn={spawn} routeStart={routeStart} floors={floors} />
+              {isGrid(display) && <span>No drawing of this map yet · grid squares are {GRID_M} m</span>}
+            </div>
+          )}
           <div className="map-hud">
-            <RouteSummary route={route} spawn={spawn} objectives={required} pickingStart={pickingStart} routeStart={routeStart} floors={floors} compact={overlay} />
+            {!route && required.length > 0 && <div className="hud-text">{SHOT_HINT}</div>}
             <div className="hud-right">
             <div className="hud-buttons hud-group">
               <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
@@ -437,7 +453,7 @@ export function App() {
             </div>
             </div>
           </div>
-          {isGrid(display) && <div className="map-note">No drawing of this map yet · grid squares are {GRID_M} m</div>}
+          {overlay && isGrid(display) && <div className="map-note">No drawing of this map yet · grid squares are {GRID_M} m</div>}
           {svgError && <div className="map-msg">Map image failed to load: {svgError}</div>}
         </>
       ) : (
@@ -446,7 +462,6 @@ export function App() {
     </div>
   );
 
-  const questCount = new Set(objectives.map((o) => o.task.id)).size;
   const tabsNav = (
     <nav className="tabs">
       {(overlay ? (['map', 'quests', 'loadout', 'story'] as Tab[]) : (['map', 'loadout', 'story'] as Tab[])).map((t) => (
@@ -536,7 +551,7 @@ export function App() {
         <span className="brand" title="Escape Artist" data-tauri-drag-region={overlay ? true : undefined}>
           {overlay ? 'EA' : 'Escape Artist'}
         </span>
-        <MapPicker maps={maps} value={mapId} onChange={setMapId} />
+        <MapPicker maps={maps} value={mapId} onChange={setMapId} quests={questsOn} />
         <span className="pill mode" title="Quests shown are for this game mode (change in Settings)">
           {GAME_MODE_LABEL[main.gameMode.viewing]}
         </span>
@@ -619,10 +634,10 @@ export function App() {
 
 /**
  * Map picker: a rounded button and a popover list (a native <select> popup can't be styled).
- * Checkmark on the current map; rarely played maps (Terminal) under a divider. Keyboard: arrows,
+ * Each map says how many of your quests have something left there. Checkmark on the current map; rarely played maps (Terminal) under a divider. Keyboard: arrows,
  * Enter, Escape, and typing a letter jumps to the first map starting with it.
  */
-function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: string) => void }) {
+function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: string) => void; quests: Map<string, number> }) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState(-1);
   const root = useRef<HTMLDivElement>(null);
@@ -690,7 +705,12 @@ function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: str
                 <svg className="mp-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M5 12.5l4.5 4.5L19 7.5" />
                 </svg>
-                {m.name}
+                <span className="mp-n">{m.name}</span>
+                {!!p.quests.get(m.id) && (
+                  <span className="mp-q">
+                    {p.quests.get(m.id)} quest{p.quests.get(m.id) === 1 ? '' : 's'}
+                  </span>
+                )}
               </div>
             </Fragment>
           ))}
@@ -751,36 +771,48 @@ function LayersMenu(p: { layers: Layer[]; hidden: boolean; onShowAll: () => void
   );
 }
 
+const SHOT_HINT = 'In raid, press your screenshot key (PrtSc) to plot the route from where you are.';
+
+/** Under the map's name: your quests here, and the route once your position on this map is known. */
 function RouteSummary(p: {
+  quests: number;
   route: ReturnType<typeof solveRoute> | null;
   spawn: { name: string | null; distance: number } | null;
-  objectives: MapObjective[];
-  pickingStart: boolean;
   routeStart: Vec3 | null;
   floors: Floor[];
-  /** Overlay: no room for a summary; the route line on the map says it all. */
-  compact?: boolean;
 }) {
+  const { route } = p;
+  const quests = p.quests > 0 && (
+    <>
+      <em>{p.quests}</em> quest{p.quests === 1 ? '' : 's'}
+    </>
+  );
+  if (!route) return <span>{quests || 'No quests here'}</span>;
   // The floors the route walks through, e.g. "First Level → Technical → First Level".
   const seq =
-    p.route && p.routeStart && p.floors.length && !p.compact
-      ? floorSequence([p.routeStart, ...p.route.stops.map((s) => s.point), ...(p.route.end ? [p.route.end.point] : [])], p.floors)
+    p.routeStart && p.floors.length
+      ? floorSequence([p.routeStart, ...route.stops.map((s) => s.point), ...(route.end ? [route.end.point] : [])], p.floors)
       : [];
-  if (!p.route) {
-    // Nothing to route to: no message, just the spacer that keeps the buttons on the right.
-    if (!p.objectives.length) return <div className="grow" />;
-    return <div className="hud-text">In raid, press your screenshot key (PrtSc) to plot the route from where you are.</div>;
-  }
-  // Overlay: keep the map clear; an empty spacer keeps the buttons on the right.
-  if (p.compact) return <div className="grow" />;
   return (
-    <div className="hud-text" title={seq.length > 1 ? `Floors: ${seq.map((f) => f.name).join(' → ')}` : undefined}>
-      {p.spawn && p.spawn.distance < 60 && p.spawn.name && <b>{p.spawn.name} · </b>}
-      {p.route.stops.length} stop{p.route.stops.length === 1 ? '' : 's'}
-      {p.route.end ? ' to extract' : ''} · ~{Math.round(p.route.distance).toLocaleString()} m
-      {!p.route.exact && ' (approx.)'}
-      {seq.length > 1 && <span className="muted"> · {seq.length} floors</span>}
-    </div>
+    <span title={seq.length > 1 ? `Floors: ${seq.map((f) => f.name).join(' → ')}` : undefined}>
+      {quests}
+      {route.stops.length > 0 && (
+        <>
+          {quests && ' · '}
+          <em>{route.stops.length}</em> stop{route.stops.length === 1 ? '' : 's'}
+        </>
+      )}
+      {(route.stops.length > 0 || route.end) && (
+        <>
+          {(quests || route.stops.length > 0) && ' · '}
+          {!route.exact && 'about '}
+          <em>{Math.round(route.distance).toLocaleString()} m</em>
+          {route.end && ' to extract'}
+        </>
+      )}
+      {seq.length > 1 && <> · {new Set(seq).size} floors</>}
+      {p.spawn && p.spawn.distance < 60 && p.spawn.name && <> · spawn: {p.spawn.name}</>}
+    </span>
   );
 }
 
@@ -802,26 +834,53 @@ const EYE_ON =
 /** Where to go next: a quest objective, or the extract once nothing is left. */
 interface NextStop {
   objective: MapObjective | null;
-  extract: string | null;
+  extract: { name: string | null; info: ExtractInfo | null } | null;
   metres: number;
   floor: string | null;
+  /** Its direction on the map as drawn, degrees clockwise from the top. */
+  bearing: number;
+}
+
+/** An item's picture in an inventory slot; nothing when there's no picture or it can't load. */
+function ItemSlot({ item, size }: { item: { name: string; iconLink?: string | null } | null; size: 's' | 'l' }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!item?.iconLink || failed === item.iconLink) return null;
+  return (
+    <span className={`slot ${size}`} title={item.name}>
+      <img src={item.iconLink} alt="" decoding="async" onError={() => setFailed(item.iconLink ?? null)} />
+    </span>
+  );
 }
 
 function NextStopCard({ next, mapName, colors }: { next: NextStop; mapName: string; colors: Record<ColorKey, string> }) {
   const o = next.objective;
+  const item = o ? objectiveItem(o.objective) : null;
+  const info = next.extract?.info;
   return (
     <div className="next-card" title={o ? `${o.task.name}: ${o.objective.description}` : undefined}>
-      <span
-        className="next-ic"
-        style={{ '--c': o ? colors[o.kind] : colors.exfil } as CSSProperties}
-        dangerouslySetInnerHTML={{ __html: o ? glyph(o.kind, 16) : exfilGlyph(16) }}
-      />
-      <div className="next-body">
-        <div className="next-cap">{o ? 'Next stop' : 'Nearest extract'}</div>
-        <div className="next-text">{o ? shortObjective(o.objective.description, mapName) : next.extract}</div>
+      <div className="next-main">
+        {item?.iconLink ? (
+          <ItemSlot item={item} size="l" />
+        ) : (
+          <span
+            className="slot l"
+            style={{ color: o ? colors[o.kind] : colors.exfil }}
+            dangerouslySetInnerHTML={{ __html: o ? glyph(o.kind, 26) : exfilGlyph(26) }}
+          />
+        )}
+        <div className="next-body">
+          <div className="next-cap">{o ? 'Next stop' : 'Nearest extract'}</div>
+          <div className="next-text">{o ? shortObjective(o.objective.description, mapName) : (next.extract?.name ?? 'Extract')}</div>
+          {o && <div className="next-sub">{o.task.name}</div>}
+          {info && <div className="next-sub">{extractNeeds(info)}</div>}
+        </div>
       </div>
-      <div className="next-dist" title="Straight line from your last screenshot">
-        {next.metres.toLocaleString()} m{next.floor && <small>{next.floor}</small>}
+      <div className="next-foot" title="Straight line from your last screenshot; the arrow points the way it lies on the map">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style={{ transform: `rotate(${next.bearing}deg)` }} aria-hidden="true">
+          <path d="M12 2l7 19-7-4-7 4z" />
+        </svg>
+        <b>{next.metres.toLocaleString()} m</b>
+        {next.floor && <span>{next.floor}</span>}
       </div>
     </div>
   );
@@ -846,6 +905,17 @@ function QuestPanel(p: {
   /** tarkov.dev normalizedName of the map shown, for the story start photos. */
   mapKey?: string;
 }) {
+  // Quests you folded, by id: remembered across maps and restarts.
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(load<string[]>('foldedQuests', [])));
+  const fold = (ids: string[], shut: boolean) => {
+    const next = new Set(folded);
+    for (const id of ids) {
+      if (shut) next.add(id);
+      else next.delete(id);
+    }
+    setFolded(next);
+    save('foldedQuests', [...next]);
+  };
   const storySection = p.story.length > 0 && (
     <section className="story">
       <h4>Main story on {p.mapName}</h4>
@@ -901,12 +971,30 @@ function QuestPanel(p: {
         {hiddenList}
       </div>
     );
-  const renderQuest = ({ task, items }: { task: ApiTask; items: MapObjective[] }) => (
-    <section key={task.id} className="quest">
-      <h3 className="quest-head">
-        <span className="q-title">
-          {task.name} <KappaBadge task={task} /> <small>{task.trader.name}</small>
-        </span>
+  const renderQuest = ({ task, items }: { task: ApiTask; items: MapObjective[] }) => {
+    const shut = folded.has(task.id);
+    const ticked = items.filter((o) => p.done.has(o.objective.id)).length;
+    return (
+    <section key={task.id} className={`quest${shut ? ' shut' : ''}`}>
+      <h3 className="quest-head" style={{ '--p': `${(ticked / items.length) * 100}%` } as CSSProperties}>
+        <button className="q-toggle" aria-expanded={!shut} title={shut ? 'Show the objectives' : 'Fold this quest'} onClick={() => fold([task.id], !shut)}>
+          {task.trader.imageLink && <img className="trader" src={task.trader.imageLink} alt="" decoding="async" onError={(e) => (e.currentTarget.style.display = 'none')} />}
+          <span className="q-title">
+            {task.name} <KappaBadge task={task} />
+            <small>{task.trader.name}</small>
+          </span>
+          {shut && (
+            <span className="q-kinds">
+              {[...new Set(items.filter((o) => !p.done.has(o.objective.id)).map((o) => o.kind))].slice(0, 4).map((k) => (
+                <span key={k} title={MARKER_LABEL[k]} style={{ color: p.colors[k] }} dangerouslySetInnerHTML={{ __html: glyph(k, 13) }} />
+              ))}
+            </span>
+          )}
+          <span className="q-prog" title="Objectives ticked on this map">
+            {ticked}/{items.length}
+          </span>
+          <i className="q-chev" />
+        </button>
         <button
           className="icon hide-btn"
           title="Don't track this quest (hides it from the map, list, Bring list and route)"
@@ -914,11 +1002,8 @@ function QuestPanel(p: {
           onClick={() => p.onHide(task.id, true)}
           dangerouslySetInnerHTML={{ __html: EYE_OFF }}
         />
-        <span className="q-prog" title="Objectives ticked on this map">
-          {items.filter((o) => p.done.has(o.objective.id)).length}/{items.length}
-        </span>
       </h3>
-      {items.map((o) => {
+      {!shut && items.map((o) => {
         const on = p.floorsOn(o);
         const chip = floorChip(on);
         return (
@@ -952,17 +1037,28 @@ function QuestPanel(p: {
                 {chip}
               </span>
             )}
+            <ItemSlot item={objectiveItem(o.objective)} size="s" />
           </label>
         );
       })}
     </section>
-  );
+    );
+  };
   const groups = byRoute([...byTask.values()], p.stops);
+  const allFolded = groups.every((g) => folded.has(g.task.id));
   const regular = groups.filter((g) => !isTransitTask(g.task));
   const transit = groups.filter((g) => isTransitTask(g.task));
   return (
     <div className="list">
       {nextCard}
+      {groups.length > 1 && (
+        <div className="q-bar">
+          <span className="grow">
+            {groups.length} quests{p.stops.length > 0 && ', in route order'}
+          </span>
+          <button onClick={() => fold(groups.map((g) => g.task.id), !allFolded)}>{allFolded ? 'Expand all' : 'Collapse all'}</button>
+        </div>
+      )}
       {regular.map(renderQuest)}
       {regular.length === 0 && <div className="empty">No other tracked quests on {p.mapName}.</div>}
       {transit.length > 0 && (
@@ -1242,6 +1338,7 @@ function SettingsPanel(p: {
         </div>
         {p.data.stale && <div className="muted">{p.data.stale}</div>}
         <p className="muted">Checked once when the app starts. Use the button to check again.</p>
+        <p className="muted">What each extract needs comes from the Escape from Tarkov Wiki (CC BY-SA), as of 28 December 2026.</p>
       </section>
       <section>
         <h4>App</h4>
@@ -1496,7 +1593,7 @@ function StoryChapterRow({ c, st, storyDone, storyStarted }: { c: StoryChapter; 
   // The step you're on, shown without opening the chapter.
   const nextStep = active.find((x) => !x.optional) ?? null;
   const startMaps = [...new Set((c.start?.options ?? []).flatMap((o) => o.maps))];
-  const where = startMaps.length > 2 ? `${startMaps.length} maps` : startMaps.map(mapLabel).join(', ');
+  const where = startMaps.length > 1 ? `${startMaps.length} maps` : startMaps.map(mapLabel).join(', ');
   let meta: ReactNode = `${doneCount} of ${path.length}`;
   if (st === 'not-started') meta = `${where ? `${where} · ` : ''}${path.length} steps`;
   else if (st === 'done') meta = <span className="ok">Done</span>;
@@ -1580,7 +1677,7 @@ function withEarlierSteps(chapters: StoryChapter[], ids: string[]): string[] {
 const NO_ZONES: BotZone[] = [];
 const NO_POIS: MapPoi[] = [];
 const NO_OBJECTIVES: MapObjective[] = [];
-const NO_EXTRACTS: { id: string; name: string | null; position: Vec3 }[] = [];
+const NO_EXTRACTS: { id: string; name: string | null; position: Vec3; info: ExtractInfo | null }[] = [];
 const NO_STOPS: { targetId: string }[] = [];
 const NO_SPAWNS: { name: string | null; position: Vec3 }[] = [];
 /** All markers: an eye (shown) / a struck-out eye (hidden). */

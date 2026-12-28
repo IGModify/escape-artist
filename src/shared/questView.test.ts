@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byRoute, shortObjective } from './questView';
+import { byRoute, questsLeft, screenBearing, shortObjective } from './questView';
 
 describe('shortObjective', () => {
   it('drops the shown map from the end of the text', () => {
@@ -31,5 +31,26 @@ describe('byRoute', () => {
     const stops = [{ targetId: 'a' }, { targetId: 'c' }];
     expect(byRoute(quests, stops).map((x) => x.name)).toEqual(['early', 'late', 'none', 'none2']);
     expect(byRoute(quests, []).map((x) => x.name)).toEqual(quests.map((x) => x.name));
+  });
+});
+
+describe('questsLeft', () => {
+  const o = (task: string, id: string, optional = false) => ({ task: { id: task }, objective: { id, optional } });
+  it('counts quests with something left, ignoring optional objectives', () => {
+    const list = [o('a', '1'), o('a', '2'), o('b', '3'), o('c', '4', true)];
+    expect(questsLeft(list, new Set())).toBe(2);
+    expect(questsLeft(list, new Set(['1']))).toBe(2);
+    expect(questsLeft(list, new Set(['1', '2']))).toBe(1);
+  });
+});
+
+describe('screenBearing', () => {
+  const at = (x: number, z: number) => ({ x, y: 0, z });
+  // Like tarkov.dev's maps: 180° view, so +x is left and +z is down on the screen.
+  const d = { transform: [0.5, 0, 0.5, 0], coordinateRotation: 180 } as unknown as Parameters<typeof screenBearing>[0];
+  const deg = (turn: number, x: number, z: number) => (Math.round(screenBearing(d, turn, at(0, 0), at(x, z))) + 360) % 360;
+  it('points the way the target lies on the drawn map, and follows the turn', () => {
+    expect([deg(0, 0, -10), deg(0, -10, 0), deg(0, 0, 10), deg(0, 10, 0)]).toEqual([0, 90, 180, 270]);
+    expect(deg(90, 0, -10)).toBe(90);
   });
 });

@@ -4,6 +4,7 @@ import { clusterPoints } from '@shared/cluster';
 import { floorOf, onActiveFloor, type Floor } from '@shared/floors';
 import { groupSpots, insideDisplay, killCount, MARKER_LABEL, objectiveItem, type BotZone, type MapObjective } from '@shared/questLogic';
 import type { MapPoi, MapPoiKind } from '@shared/mapPois';
+import { extractNeeds, type ExtractInfo } from '@shared/extractInfo';
 import type { RouteResult } from '@shared/route';
 import type { GuideImage } from '@shared/questImages';
 import type { ApiItem, MapDisplay } from '@shared/tarkovTypes';
@@ -106,7 +107,7 @@ export interface MapViewProps {
   route: RouteResult | null;
   routeStart: Vec3 | null;
   player: PlayerPosition | null;
-  extracts: { id: string; name: string | null; position: Vec3 }[];
+  extracts: { id: string; name: string | null; position: Vec3; info: ExtractInfo | null }[];
   pickingStart: boolean;
   onPickStart: (p: Vec3) => void;
   onToggleDone: (objectiveId: string) => void;
@@ -356,17 +357,20 @@ export function MapView(props: MapViewProps) {
       }
     }
 
-    // Extracts on another floor are dimmed and say which way to go (▲/▼).
+    // Extracts on another floor are dimmed and say which way to go (▲/▼). A small mark in the corner
+    // means it needs something, or isn't open every raid; the tooltip says what.
     for (const e of props.extracts) {
+      const needs = e.info ? `<br>${escapeHtml(extractNeeds(e.info))}` : '';
+      const mark = !e.info ? '' : `<span class="exfil-need">${e.info.unknown ? '?' : '!'}</span>`;
       L.marker(toLatLng(e.position), {
         icon: L.divIcon({
           className: `mk-wrap${on(e.position) ? '' : ' off-floor'}`,
-          html: `<div class="exfil" style="--c:${c.exfil}">${exfilGlyph(13)}${on(e.position) ? '' : floorBadge(floorOf(e.position, floors)!, floor!)}</div>`,
+          html: `<div class="exfil" style="--c:${c.exfil}">${exfilGlyph(13)}${mark}${on(e.position) ? '' : floorBadge(floorOf(e.position, floors)!, floor!)}</div>`,
           iconSize: [20, 20],
         }),
         keyboard: false,
       })
-        .bindTooltip(`<b>Extract</b> · ${escapeHtml(e.name ?? 'unnamed')}${floorNote(e.position)}`, { direction: 'top', offset: [0, -8] })
+        .bindTooltip(`<b>Extract</b> · ${escapeHtml(e.name ?? 'unnamed')}${needs}${floorNote(e.position)}`, { direction: 'top', offset: [0, -8] })
         .addTo(group);
     }
 
