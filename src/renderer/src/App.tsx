@@ -27,6 +27,7 @@ import { mapBring, type BringSection } from '@shared/mapBring';
 import { isOwn } from '@shared/ownMaps';
 import { byRoute, questsLeft, screenBearing, shortObjective } from '@shared/questView';
 import { extractInfo, extractNeeds, type ExtractInfo } from '@shared/extractInfo';
+import type { SquadMember } from '@shared/squad';
 import { toneMap } from '@shared/mapTone';
 import { keepList, upcomingTasks, type KeepItem } from '@shared/keep';
 import { defaultFloor, floorChip, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
@@ -37,6 +38,8 @@ import type { ApiMap, ApiTask, TarkovData } from '@shared/tarkovTypes';
 import { GAME_MODE_LABEL, type GameMode, type MainState, type Settings, type Vec3 } from '@shared/types';
 import { COLOR_GROUPS, colorsFrom, DEFAULT_COLORS, exfilGlyph, glyph, type ColorKey } from './icons';
 import { MapView } from './MapView';
+import { SquadMenu } from './SquadMenu';
+import { useSquad } from './useSquad';
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from './updates';
 import type { Update } from '@tauri-apps/plugin-updater';
 import { api } from './platform';
@@ -305,6 +308,9 @@ export function App() {
   const overlayMode = main?.settings.mode === 'overlay';
   const shot = main?.player && main.player.file !== 'manual' ? main.player : null;
   const shotKey = shot ? `${shot.file}|${shot.position.x}|${shot.position.y}|${shot.position.z}` : null;
+  // Squad: friends get each new screenshot's position once, if it's known which map it's on.
+  const squad = useSquad();
+  const shared = useRef<string | null>(null);
   // A new screenshot: show the map you're on. The game log names the raid's map; if the position
   // fits it and another map is picked, switch (the map view then centres on you and pulses).
   useEffect(() => {
@@ -312,6 +318,10 @@ export function App() {
     const raidMap = raidMapNameId ? mapByNameId(maps, raidMapNameId) : null;
     const target = mapForPosition(maps, data.display, shot.position, { raidMapId: raidMap?.id, currentMapId: mapId });
     if (target && target.id !== mapId) setMapId(target.id);
+    if (target && shared.current !== shotKey) {
+      shared.current = shotKey;
+      squad.share({ map: target.normalizedName, position: shot.position, yaw: shot.yaw });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shotKey, data]);
   // A new screenshot in the overlay: show the map, wherever you were.
@@ -409,6 +419,9 @@ export function App() {
             route={showMarkers && showRoute ? route : null}
             routeStart={routeStart}
             player={main.player}
+            friends={showMarkers ? squad.members : NO_FRIENDS}
+            now={squad.now}
+            mapKey={map?.normalizedName ?? ''}
             extracts={showMarkers ? shownExtracts : NO_EXTRACTS}
             spawns={showMarkers ? spawns : NO_SPAWNS}
             bdZones={showMarkers && showBd ? bdZones : NO_ZONES}
@@ -436,6 +449,7 @@ export function App() {
             {!overlay && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
             <div className="hud-right">
             <div className="hud-buttons hud-group">
+              <SquadMenu squad={squad} mapName={(key) => maps.find((m) => m.normalizedName === key)?.name ?? key} />
               <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
               <button
                 className={`hud-ic${pickingStart ? ' on' : ''}`}
@@ -1102,6 +1116,7 @@ function QuestPanel(p: {
   );
 }
 
+const NO_FRIENDS: SquadMember[] = [];
 const NO_BRING: BringSection[] = [];
 
 /** The map's own must-brings (Terminal: the access item for each ending, optional helpers). */

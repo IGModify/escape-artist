@@ -800,6 +800,36 @@ button:focus-visible, summary:focus-visible { outline: 1px solid var(--accent); 
 .ly-pop { width: 226px; padding: 0; border-radius: 2px; background: #121211; border-color: var(--hair); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6); }
 .ly-row { height: 33px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--hair-soft); border-radius: 0; font: 500 14px/1 var(--hd); }
 .ly-hidden { padding: 7px 10px; }
+/* Squad: friends on the map, and the menu to create or join one. */
+.friend { position: relative; width: 22px; height: 22px; }
+.friend svg { display: block; filter: drop-shadow(0 0 2px #000); }
+.friend b {
+  position: absolute; left: 25px; top: 1px; white-space: nowrap; padding: 3px 6px 2px; background: var(--float);
+  border: 1px solid var(--hair); border-left: 3px solid var(--c); color: var(--text); font: 600 13px/1.1 var(--hd);
+}
+.friend small { margin-left: 5px; color: var(--muted); font: 500 12px/1 var(--hd); }
+.friend.old { opacity: 0.6; }
+.sq-btn b { color: var(--accent); font-weight: 600; }
+.sq-btn.open b { color: inherit; }
+.sq-pop { width: 262px; max-width: calc(100vw - 20px); font: 500 13.5px/1.35 var(--hd); }
+.sq-pop > * { margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--hair-soft); }
+.sq-pop > :last-child { border-bottom: 0; }
+.sq-pop label { display: block; color: var(--muted); }
+.sq-pop input { display: block; width: 100%; margin: 5px 0 8px; user-select: text; }
+.sq-pop p { color: var(--muted); font-size: 12.5px; }
+.sq-pop button { height: 30px; padding: 0 12px; }
+.sq-pop .sq-main { width: 100%; background: var(--sel); color: var(--sel-text); }
+.sq-pop .sq-main:disabled { opacity: 0.45; }
+.sq-code { display: flex; align-items: center; gap: 8px; }
+.sq-code b { flex: 1; white-space: nowrap; user-select: text; font: 600 18px/1 var(--hd); letter-spacing: 0.03em; }
+.sq-m { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.sq-m i { flex: none; width: 9px; height: 9px; background: var(--c); }
+.sq-m span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sq-m em { flex: none; color: var(--muted); font-style: normal; }
+.sq-m ~ p { margin: 4px 0 0; }
+.sq-pop .sq-problem { color: #e5a13a; }
+.sq-pop .sq-leave { display: block; margin: 10px 12px; }
+@media (max-width: 360px) { .sq-word { display: none; } }
 .floors-stack { padding: 0; gap: 0; }
 .floor-btn { height: 32px; border: 0; border-bottom: 1px solid var(--hair); border-radius: 0; font: 600 14.5px/1 var(--hd); }
 .floor-btn:last-child { border-bottom: 0; }

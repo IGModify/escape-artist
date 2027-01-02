@@ -4,6 +4,7 @@ import { clusterPoints } from '@shared/cluster';
 import { floorOf, onActiveFloor, type Floor } from '@shared/floors';
 import { groupSpots, insideDisplay, killCount, MARKER_LABEL, objectiveItem, type BotZone, type MapObjective } from '@shared/questLogic';
 import type { MapPoi, MapPoiKind } from '@shared/mapPois';
+import { ago, MARKER_MAX_AGE, samePlace, SQUAD_COLORS, type SquadMember } from '@shared/squad';
 import { extractNeeds, type ExtractInfo } from '@shared/extractInfo';
 import type { RouteResult } from '@shared/route';
 import type { GuideImage } from '@shared/questImages';
@@ -108,6 +109,11 @@ export interface MapViewProps {
   routeStart: Vec3 | null;
   player: PlayerPosition | null;
   extracts: { id: string; name: string | null; position: Vec3; info: ExtractInfo | null }[];
+  /** Friends in your squad and the time to word their positions' age by. */
+  friends: SquadMember[];
+  now: number;
+  /** tarkov.dev normalizedName of the map shown. */
+  mapKey: string;
   pickingStart: boolean;
   onPickStart: (p: Vec3) => void;
   onToggleDone: (objectiveId: string) => void;
@@ -659,6 +665,29 @@ export function MapView(props: MapViewProps) {
       m?.off('zoomend', draw);
     };
   }, [props.objectives, props.done, props.route, props.routeStart, props.player, props.extracts, props.spawns, props.bdZones, props.pois, props.display, props.colors, props.floors, props.floor, props.pinned, props.rotation]);
+
+  // Friends: an arrow where each took their last screenshot on this map, with name and age.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !props.friends.length) return;
+    const group = L.layerGroup().addTo(m);
+    props.friends.forEach((f, i) => {
+      if (!f.shot || !samePlace(f.shot.map, props.mapKey)) return;
+      const age = props.now - f.shot.at;
+      if (age > MARKER_MAX_AGE) return;
+      const color = SQUAD_COLORS[i % SQUAD_COLORS.length];
+      const yaw = f.shot.yaw + (props.display.coordinateRotation ?? 0) + props.rotation;
+      const elsewhere = props.floors.length > 0 && !onActiveFloor(f.shot.position, props.floors, props.floor);
+      const level = elsewhere ? ` · ${escapeHtml(floorOf(f.shot.position, props.floors)!.name)}` : '';
+      const html =
+        `<div class="friend${age > 180_000 ? ' old' : ''}" style="--c:${color}"><svg style="transform:rotate(${yaw}deg)" viewBox="0 0 24 24" width="22" height="22"><path d="M12 2l7 19-7-4-7 4z" fill="${color}" stroke="#000" stroke-width="1.5"/></svg>` +
+        `<b>${escapeHtml(f.name)}<small>${ago(age)}${level}</small></b></div>`;
+      L.marker(toLatLng(f.shot.position), { icon: L.divIcon({ className: 'mk-wrap', html, iconSize: [22, 22] }), zIndexOffset: 1950, interactive: false, keyboard: false }).addTo(group);
+    });
+    return () => {
+      group.remove();
+    };
+  }, [props.friends, props.now, props.mapKey, props.display, props.rotation, props.floors, props.floor]);
 
   // A new screenshot position: pulse a few rings on the spot, so you see at a glance where you
   // are. The zoom stays as it is; the map only pans if you're off screen.

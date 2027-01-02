@@ -341,7 +341,7 @@ export function bringList(objectives: MapObjective[]): BringEntry[] {
 
 // ---------- maps ----------
 
-const DISPLAY_ALIASES: Record<string, string> = {
+export const DISPLAY_ALIASES: Record<string, string> = {
   'night-factory': 'factory',
   'ground-zero-21': 'ground-zero',
   'ground-zero-tutorial': 'ground-zero',

@@ -310,6 +310,8 @@ export const api = {
     const r = await open({ directory: true, title });
     return typeof r === 'string' ? r : null;
   },
+  /** One encrypted squad message to the relay; rejects with "limit" when the day's messages are used up. */
+  squadSend: (topic: string, text: string) => invoke('squad_send', { topic, text }),
   minimize: () => invoke('window_minimize'),
   close: () => invoke('app_quit'),
 };

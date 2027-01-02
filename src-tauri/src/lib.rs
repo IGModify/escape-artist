@@ -260,6 +260,36 @@ fn screenshot_delete(state: State<AppState>, name: String) -> bool {
     true
 }
 
+/// Squad topics are made by the UI from the squad code: "ea" and 32 hex digits, nothing else.
+fn squad_topic_ok(topic: &str) -> bool {
+    topic.len() == 34 && topic.starts_with("ea") && topic[2..].bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Sends one encrypted squad message to the relay. Not stored there ("cache=no"): only friends
+/// listening right now get it. Done here because ntfy.sh takes messages from apps, not web pages.
+#[tauri::command]
+async fn squad_send(topic: String, text: String) -> Result<(), String> {
+    use tauri_plugin_http::reqwest;
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if !squad_topic_ok(&topic) || text.len() > 1000 {
+        return Err("invalid message".into());
+    }
+    let client = CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent(concat!("EscapeArtist/", env!("CARGO_PKG_VERSION")))
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .unwrap_or_default()
+    });
+    let url = format!("https://ntfy.sh/{topic}?cache=no&firebase=no");
+    let res = client.post(url).body(text).send().await.map_err(|_| "offline".to_string())?;
+    match res.status().as_u16() {
+        200 => Ok(()),
+        429 => Err("limit".into()),
+        s => Err(format!("HTTP {s}")),
+    }
+}
+
 #[tauri::command]
 fn window_minimize(app: AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN) {
@@ -395,6 +425,7 @@ pub fn run() {
             logs_watch,
             screenshots_watch,
             screenshot_delete,
+            squad_send,
             window_minimize,
             app_quit
         ])
@@ -412,8 +443,24 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::screenshot_path;
+    use super::{screenshot_path, squad_topic_ok};
     use std::path::Path;
+
+    #[test]
+    fn squad_messages_only_go_to_squad_topics() {
+        assert!(squad_topic_ok("ea0123456789abcdef0123456789abcdef"));
+        for bad in ["", "ea", "ea0123456789abcdef0123456789abcde/", "ea0123456789ABCDEF0123456789abcdef", "xx0123456789abcdef0123456789abcdef", "ea0123456789abcdef0123456789abcdef0"] {
+            assert!(!squad_topic_ok(bad), "{bad}");
+        }
+    }
+
+    /// Reaches the real relay: cargo test -- --ignored squad_relay
+    #[test]
+    #[ignore]
+    fn squad_relay_accepts_messages() {
+        let topic = format!("ea{:032x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        tauri::async_runtime::block_on(super::squad_send(topic, "dGVzdA==".into())).unwrap();
+    }
 
     #[test]
     fn only_plain_png_names_can_be_deleted() {
