@@ -97,6 +97,12 @@ const POI_GLYPH: Record<MapPoiKind, string> = {
 const toLatLng = (p: Vec3): L.LatLngTuple => [p.z, p.x];
 const boundsOf = (b: [[number, number], [number, number]]) => L.latLngBounds([b[0][1], b[0][0]], [b[1][1], b[1][0]]);
 
+/** Show the whole map, or `focus` with some room around it. */
+function fit(m: L.Map, bounds: L.LatLngBounds, focus: Vec3[] | null) {
+  if (focus?.length) m.fitBounds(L.latLngBounds(focus.map(toLatLng)), { paddingTopLeft: [40, 40], paddingBottomRight: [70, 40], maxZoom: m.getBoundsZoom(bounds) + 2, animate: false });
+  else m.fitBounds(bounds, { animate: false });
+}
+
 /** How much the ground drawing and off-floor markers fade while another floor is shown. */
 const FADED = 0.22;
 
@@ -132,6 +138,8 @@ export interface MapViewProps {
   /** Objectives whose spawn points / kill zone are kept on the map (marker click or quest list). */
   pinned: Set<string>;
   onTogglePin: (objectiveId: string) => void;
+  /** Zoom to these spots for as long as they're given, then back to the view before. */
+  focus: Vec3[] | null;
   /** Location photos for an objective (wiki guide), or undefined when turned off. */
   photosFor?: (o: MapObjective) => Promise<GuideImage[]>;
 }
@@ -143,6 +151,8 @@ export function MapView(props: MapViewProps) {
   const baseTiles = useRef<L.TileLayer | null>(null);
   const [svgRoot, setSvgRoot] = useState<Element | null>(null);
   const userMoved = useRef(false);
+  /** The view to return to after `focus`. */
+  const before = useRef<{ center: L.LatLng; zoom: number; moved: boolean } | null>(null);
   const handlers = useRef(props);
   handlers.current = props;
 
@@ -175,11 +185,13 @@ export function MapView(props: MapViewProps) {
     map.current = m;
     // Keep the whole map in view as the panel resizes, until the user pans/zooms themselves.
     userMoved.current = false;
+    before.current = null;
     m.on('dragstart', () => (userMoved.current = true));
     el.current.addEventListener('wheel', () => (userMoved.current = true), { passive: true });
     const ro = new ResizeObserver(() => {
+      if (!el.current?.clientWidth) return; // another screen covers the map
       m.invalidateSize();
-      if (!userMoved.current) m.fitBounds(bounds, { animate: false });
+      if (!userMoved.current) fit(m, bounds, handlers.current.focus);
     });
     ro.observe(el.current);
     const node = el.current;
@@ -191,6 +203,23 @@ export function MapView(props: MapViewProps) {
       baseTiles.current = null;
     };
   }, [props.display, props.rotation]);
+
+  // Zoom to the open quest, and back to your own view afterwards.
+  const focusKey = props.focus ? JSON.stringify(props.focus) : '';
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    if (focusKey) {
+      before.current ??= { center: m.getCenter(), zoom: m.getZoom(), moved: userMoved.current };
+      userMoved.current = false;
+    } else if (before.current) {
+      const was = before.current;
+      before.current = null;
+      userMoved.current = was.moved;
+      if (was.moved) return void m.setView(was.center, was.zoom, { animate: false });
+    } else return;
+    fit(m, boundsOf(handlers.current.display.bounds), handlers.current.focus);
+  }, [focusKey, props.display, props.rotation]);
 
   // SVG drawing: parsed once per map; which groups show is decided by the floor effect below.
   useEffect(() => {
@@ -716,7 +745,7 @@ export function MapView(props: MapViewProps) {
   return (
     <>
       {offMap && (
-        <div className="map-msg">Your screenshot position isn't on this map. Pick the map you're on from the list at the top.</div>
+        <div className="map-msg">Your screenshot position isn't on this map. Pick the map you're on from the map list.</div>
       )}
       {/* Route-number badges match the route line. */}
       {/* className stays fixed: Leaflet adds its own classes to this element, and React rewriting

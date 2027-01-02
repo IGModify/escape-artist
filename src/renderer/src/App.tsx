@@ -40,13 +40,28 @@ import type { ApiMap, ApiTask, TarkovData } from '@shared/tarkovTypes';
 import { GAME_MODE_LABEL, type GameMode, type MainState, type Settings, type Vec3 } from '@shared/types';
 import { COLOR_GROUPS, colorsFrom, DEFAULT_COLORS, exfilGlyph, glyph, type ColorKey } from './icons';
 import { MapView } from './MapView';
+import { EYE_OFF, FriendsWith, ItemSlot, KappaBadge, NextBar, NextStopCard, ObjectiveRow, TraderStrip, type NextStop } from './questParts';
 import { QuestCounts, SquadMenu } from './SquadMenu';
+import { TasksView, type QuestGroup } from './TasksView';
 import { useSquad } from './useSquad';
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from './updates';
 import type { Update } from '@tauri-apps/plugin-updater';
 import { api } from './platform';
 
-type Tab = 'map' | 'quests' | 'loadout' | 'story' | 'settings';
+type Pane = 'quests' | 'loadout' | 'story';
+type Tab = 'map' | Pane | 'settings';
+
+/** Is the window at least this wide? */
+function useWide(px: number): boolean {
+  const query = useMemo(() => window.matchMedia(`(min-width: ${px}px)`), [px]);
+  const [wide, setWide] = useState(query.matches);
+  useEffect(() => {
+    const on = () => setWide(query.matches);
+    query.addEventListener('change', on);
+    return () => query.removeEventListener('change', on);
+  }, [query]);
+  return wide;
+}
 // Window dragging: Tauri moves the window from elements marked data-tauri-drag-region.
 
 function load<T>(key: string, fallback: T): T {
@@ -94,6 +109,12 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [mapId, setMapId] = useState<string | null>(() => load('mapId', null));
   const [tab, setTab] = useState<Tab>('map');
+  // What the panel beside the window's map lists.
+  const [pane, setPane] = useState<Pane>('quests');
+  // Tasks screen: the quest opened there (null: the one you're heading for).
+  const [openQuest, setOpenQuest] = useState<string | null>(null);
+  const wide = useWide(860);
+  const roomy = useWide(620);
   // Settings opens from the cogwheel; closing it returns to the tab you were on.
   const lastTab = useRef<Tab>('map');
   const toggleSettings = () => {
@@ -393,6 +414,32 @@ export function App() {
     });
   }, []);
 
+  // Tasks screen: quests in route order, and the map zoomed to the open one.
+  const stops = here && route ? route.stops : NO_STOPS;
+  const groups = useMemo(() => {
+    const by = new Map<string, QuestGroup>();
+    for (const o of objectives) {
+      const g = by.get(o.task.id) ?? { task: o.task, items: [] };
+      g.items.push(o);
+      by.set(o.task.id, g);
+    }
+    return byRoute([...by.values()], stops);
+  }, [objectives, stops]);
+  const opened = groups.find((g) => g.task.id === (openQuest ?? next?.objective?.task.id)) ?? groups[0] ?? null;
+  const tasksScreen = main?.settings.mode === 'windowed' && wide && tab === 'quests';
+  const focus = useMemo(() => {
+    if (!tasksScreen || !opened) return null;
+    const left = opened.items.filter((o) => !done.has(o.objective.id));
+    const spots = (left.length ? left : opened.items).flatMap((o) => o.locations);
+    return spots.length ? (here && routeStart ? [routeStart, ...spots] : spots) : null;
+  }, [tasksScreen, opened, done, here, routeStart]);
+  useEffect(() => setOpenQuest(null), [mapId]);
+  const traders = useMemo(() => {
+    const all = new Map((data?.tasks ?? []).map((t) => [t.trader.name, t.trader.imageLink]));
+    const rank = (n: string) => (TRADER_ORDER.includes(n) ? TRADER_ORDER.indexOf(n) : TRADER_ORDER.length);
+    return [...all].map(([name, image]) => ({ name, image })).sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+  }, [data]);
+
   const toggleDone = useCallback((id: string) => {
     void api.setObjectivesDone([id], !done.has(id));
   }, [done]);
@@ -420,6 +467,30 @@ export function App() {
     layers.push({ label: 'Explosive charges', icon: IC_CHARGE, on: showCharges, set: setShowCharges, title: 'Where SZ-1 charges spawn (they blow the metal gate)' });
 
   const questCount = map ? (questsOn.get(map.id) ?? 0) : 0;
+  // Little room (overlay, or a small window): the map list moves to the bottom bar.
+  const compact = overlay || !roomy;
+  // A big enough window has the map and its panel side by side, and a Tasks screen with the map in it.
+  const split = !overlay && wide;
+  const mapShown = tab === 'map' || (split && (tab === 'settings' || tab === 'quests'));
+  const sideTab = tab === 'map' ? pane : tab;
+  const viewButtons = (
+    <>
+      {routeStart && (
+        <button className="hud-ic" onClick={() => void api.clearPlayer()} title="Clear your position" aria-label="Clear" dangerouslySetInnerHTML={{ __html: IC_CLEAR }} />
+      )}
+      <button
+        className={`hud-ic${showMarkers ? '' : ' on'}`}
+        onClick={() => setShowMarkers((v) => !v)}
+        title={showMarkers ? 'Hide all markers (clean map)' : 'Show all markers again'}
+        aria-label={showMarkers ? 'Hide all markers' : 'Show all markers'}
+        dangerouslySetInnerHTML={{ __html: showMarkers ? IC_EYE : IC_EYE_OFF }}
+      />
+      {canTurn && (
+        <button className="hud-ic" onClick={turnMap} title="Rotate the map 90° clockwise" aria-label="Rotate map" dangerouslySetInnerHTML={{ __html: IC_ROTATE }} />
+      )}
+    </>
+  );
+  const picker = <MapPicker maps={maps} value={mapId} onChange={setMapId} quests={questsOn} friends={friends} up={compact} />;
   const mapPanel = (
     <div className="map-panel">
       {display ? (
@@ -448,8 +519,9 @@ export function App() {
             pinned={pinned}
             onTogglePin={togglePin}
             onToggleDone={toggleDone}
+            focus={focus}
           />
-          {!overlay && map && (
+          {!compact && map && !tasksScreen && (
             <div className="map-title">
               <b>{map.name}</b>
               <RouteSummary quests={questCount} route={here ? route : null} spawn={spawn} routeStart={routeStart} floors={floors} />
@@ -457,30 +529,9 @@ export function App() {
             </div>
           )}
           <div className="map-hud">
-            {!overlay && showRoute && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
-            <div className="hud-right">
-            <div className="hud-buttons hud-group">
-              <SquadMenu squad={squad} name={settings.squadName ?? ''} onName={(squadName) => set({ squadName })} mapName={(key) => maps.find((m) => m.normalizedName === key)?.name ?? key} friends={friends} together={together} onMap={setMapId} />
-              <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
-              {routeStart && (
-                <button className="hud-ic" onClick={() => void api.clearPlayer()} title="Clear your position" aria-label="Clear" dangerouslySetInnerHTML={{ __html: IC_CLEAR }} />
-              )}
-            </div>
-            {/* View controls, kept apart from the per-layer toggles. */}
-            <div className="hud-buttons hud-group hud-view">
-              <button
-                className={`hud-ic${showMarkers ? '' : ' on'}`}
-                onClick={() => setShowMarkers((v) => !v)}
-                title={showMarkers ? 'Hide all markers (clean map)' : 'Show all markers again'}
-                aria-label={showMarkers ? 'Hide all markers' : 'Show all markers'}
-                dangerouslySetInnerHTML={{ __html: showMarkers ? IC_EYE : IC_EYE_OFF }}
-              />
-            {canTurn && (
-              <button className="hud-ic" onClick={turnMap} title="Rotate the map 90° clockwise" aria-label="Rotate map" dangerouslySetInnerHTML={{ __html: IC_ROTATE }} />
-            )}
-            </div>
-            </div>
+            {!compact && !tasksScreen && showRoute && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
           </div>
+          {compact && <div className="map-tools">{viewButtons}</div>}
           {overlay && display.credit && <div className="map-note">{display.credit}</div>}
           {svgError && <div className="map-msg">Map image failed to load: {svgError}</div>}
         </>
@@ -490,43 +541,65 @@ export function App() {
     </div>
   );
 
-  const tabsNav = (
-    <nav className="tabs">
-      {(overlay ? (['map', 'quests', 'loadout', 'story'] as Tab[]) : (['map', 'loadout', 'story'] as Tab[])).map((t) => (
-        <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-          <span className="tab-ic" dangerouslySetInnerHTML={{ __html: TAB_ICON[t === 'map' && !overlay ? 'quests' : t] ?? '' }} />
-          {t === 'map' && overlay ? 'Map' : t === 'map' || t === 'quests' ? 'Quests' : t === 'loadout' ? 'Bring' : 'Story'}
-          {(t === 'quests' || (t === 'map' && !overlay)) && questCount > 0 && <span className="tab-n">{questCount}</span>}
-          {t === 'loadout' && bring.length > 0 && <span className="tab-n">{bring.length}</span>}
+  const count: Partial<Record<Tab, number>> = { quests: questCount, loadout: bring.length };
+  const views = (
+    <nav className="views" aria-label="Screens">
+      {(['map', 'quests', 'loadout', 'story'] as const).map((t) => (
+        <button key={t} className={tab === t ? 'on' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
+          {!compact && <span className="tab-ic" dangerouslySetInnerHTML={{ __html: TAB_ICON[t] ?? '' }} />}
+          <span>{VIEW_LABEL[t]}</span>
         </button>
       ))}
     </nav>
   );
+  // Beside the window's map: the same lists, so you can read them while you look at it.
+  const tabsNav = (
+    <nav className="tabs" aria-label="Beside the map">
+      {(['quests', 'loadout', 'story'] as const).map((t) => (
+        <button
+          key={t}
+          className={sideTab === t ? 'on' : ''}
+          onClick={() => {
+            setPane(t);
+            setTab('map');
+          }}
+        >
+          <span className="tab-ic" dangerouslySetInnerHTML={{ __html: TAB_ICON[t] ?? '' }} />
+          <span>{t === 'quests' ? 'Quests' : VIEW_LABEL[t]}</span>
+          {!!count[t] && <span className="tab-n">{count[t]}</span>}
+        </button>
+      ))}
+    </nav>
+  );
+  const extras: ExtrasProps = {
+    mapName: map?.name,
+    mapKey: map?.normalizedName,
+    story: storyHere,
+    onStoryDone: (ids, d) => void api.setStoryDone(d && story ? withEarlierSteps(story.chapters, ids) : ids, d),
+    hiddenHere,
+    onHide: (id, hide) => void api.setQuestHidden(id, hide),
+  };
   const side = (
-    <div className="side">
-      {!overlay && tabsNav}
-      {tab === 'quests' || (!overlay && tab === 'map') ? (
+    <div className={`side${split && (tab === 'loadout' || tab === 'story') ? ' full' : ''}`}>
+      {split && mapShown && tabsNav}
+      {sideTab === 'quests' ? (
         <QuestPanel
           objectives={objectives}
           done={done}
           onToggle={toggleDone}
-          mapName={map?.name}
-          hiddenHere={hiddenHere}
-          onHide={(id, hide) => void api.setQuestHidden(id, hide)}
-          story={storyHere}
-          onStoryDone={(ids, d) => void api.setStoryDone(d && story ? withEarlierSteps(story.chapters, ids) : ids, d)}
+          {...extras}
           colors={colors}
           floorsOn={floorsOn}
           next={next}
-          stops={here && route ? route.stops : NO_STOPS}
+          stops={stops}
+          slim={!split}
           pinned={pinned}
           onTogglePin={togglePin}
-          mapKey={map?.normalizedName}
           friends={friends}
         />
       ) : null}
-      {tab === 'loadout' && <LoadoutPanel bring={bring} extra={bringExtra} keepNow={keepNow} keepNext={keepNext} onHandedIn={toggleDone} />}
-      {tab === 'story' && (
+      {sideTab === 'loadout' && <LoadoutPanel bring={bring} extra={bringExtra} keepNow={keepNow} keepNext={keepNext} onHandedIn={toggleDone} />}
+      {sideTab === 'story' && (
         <StoryPanel
           settings={settings}
           set={set}
@@ -578,49 +651,40 @@ export function App() {
           </div>
         </div>
       )}
-      <header className="bar" data-tauri-drag-region={overlay ? true : undefined}>
-        <span className="brand" title="Escape Artist" data-tauri-drag-region={overlay ? true : undefined}>
-          {overlay ? 'EA' : 'Escape Artist'}
-        </span>
-        <MapPicker maps={maps} value={mapId} onChange={setMapId} quests={questsOn} friends={friends} />
-        <span className="pill mode" title="Quests shown are for this game mode (change in Settings)">
-          {GAME_MODE_LABEL[main.gameMode.viewing]}
-        </span>
-        <span className="grow" data-tauri-drag-region={overlay ? true : undefined} />
-        <button
-          className={`no-drag icon gear${tab === 'settings' ? ' on' : ''}`}
-          title={tab === 'settings' ? 'Close settings' : 'Settings'}
-          aria-label="Settings"
-          onClick={toggleSettings}
-          dangerouslySetInnerHTML={{ __html: GEAR }}
-        />
-        <button
-          className="no-drag icon"
-          title={overlay ? `Switch to windowed app (${keyName('mode')})` : `Switch to transparent overlay (${keyName('mode')})`}
-          onClick={() => set({ mode: overlay ? 'windowed' : 'overlay' })}
-        >
-          {overlay ? '▭' : '◫'}
-        </button>
-        {overlay && (
+      {overlay && (
+        <header className="bar grip" data-tauri-drag-region>
+          <span className="brand" data-tauri-drag-region>
+            Escape Artist
+          </span>
+          <span className="grow" data-tauri-drag-region />
+          <button className="no-drag icon" title={`Switch to windowed app (${keyName('mode')})`} aria-label="Switch to windowed app" onClick={() => set({ mode: 'windowed' })}>
+            ▭
+          </button>
           <button
             className={`no-drag icon${settings.clickThrough ? ' on' : ''}`}
             title={`Click-through: clicks pass to the game (toggle with ${keyName('clickThrough')})`}
+            aria-label="Click-through"
             onClick={() => set({ clickThrough: !settings.clickThrough })}
           >
             ⌖
           </button>
-        )}
-        {overlay && (
+          <button className="no-drag icon" title="Minimise" aria-label="Minimise" onClick={() => void api.minimize()}>
+            –
+          </button>
+          <button className="no-drag icon" title="Quit" aria-label="Quit" onClick={() => void api.close()}>
+            ✕
+          </button>
+        </header>
+      )}
+      <div className={`top${compact ? ' compact' : ''}`}>
+        {views}
+        {!compact && (
           <>
-            <button className="no-drag icon" title="Minimise" onClick={() => void api.minimize()}>
-              –
-            </button>
-            <button className="no-drag icon" title="Quit" onClick={() => void api.close()}>
-              ✕
-            </button>
+            <span className="grow" />
+            {picker}
           </>
         )}
-      </header>
+      </div>
 
       {appUpdate.kind === 'available' && (
         <div className="banner update-banner">
@@ -644,20 +708,70 @@ export function App() {
       )}
       {!dataError && !data && <div className="banner">Loading quest data from tarkov.dev…</div>}
 
-      {overlay && tabsNav}
+      {compact && !main.status.logsFound && <div className="banner">EFT logs not found. Set the folder in Settings.</div>}
 
-      <main className="body">
-        {overlay ? (tab === 'map' ? mapPanel : side) : (
-          <>
+      <main className={`body${tasksScreen ? ' tasks' : ''}`}>
+        {/* One map for every screen: a window keeps it while you look at Bring or Story. */}
+        {(split || mapShown) && (
+          <div className={`map-slot${mapShown ? '' : ' away'}`}>
+            {!split && next && map && <NextBar next={next} mapName={map.name} />}
             {mapPanel}
-            {side}
-          </>
+          </div>
+        )}
+        {tasksScreen ? (
+          <TasksView
+            groups={groups}
+            open={opened}
+            onOpen={setOpenQuest}
+            traders={traders}
+            done={done}
+            onToggle={toggleDone}
+            onHide={extras.onHide}
+            mapName={map?.name}
+            next={next}
+            stops={stops}
+            toExtract={here && route?.end ? { metres: Math.round(route.distance), exact: route.exact } : null}
+            floorsOn={floorsOn}
+            pinned={pinned}
+            onTogglePin={togglePin}
+            friends={friends}
+            squad={squad.members.map((m) => m.name)}
+            route={showRoute}
+            onRoute={setShowRoute}
+            extras={<QuestExtras {...extras} />}
+          />
+        ) : (
+          (split || !mapShown) && side
         )}
       </main>
 
       <footer className="status">
-        {/* In the overlay the map's own buttons need this row. */}
-        {!(overlay && tab === 'map') && <StatusLine main={main} activeCount={data ? active.length : null} hiddenCount={data ? active.length - tracked.length : 0} />}
+        {compact ? (
+          picker
+        ) : (
+          <>
+            <span className="mode" title="Quests shown are for this game mode (change in Settings)">
+              {GAME_MODE_LABEL[main.gameMode.viewing]}
+            </span>
+            <StatusLine main={main} activeCount={data ? active.length : null} hiddenCount={data ? active.length - tracked.length : 0} />
+          </>
+        )}
+        <span className="grow" />
+        <SquadMenu squad={squad} name={settings.squadName ?? ''} onName={(squadName) => set({ squadName })} mapName={(key) => maps.find((m) => m.normalizedName === key)?.name ?? key} friends={friends} together={together} onMap={setMapId} />
+        {mapShown && display && <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />}
+        {mapShown && display && !compact && viewButtons}
+        <button
+          className={`hud-ic gear${tab === 'settings' ? ' on' : ''}`}
+          title={tab === 'settings' ? 'Close settings' : 'Settings'}
+          aria-label="Settings"
+          onClick={toggleSettings}
+          dangerouslySetInnerHTML={{ __html: GEAR }}
+        />
+        {!overlay && (
+          <button className="hud-ic" title={`Switch to transparent overlay (${keyName('mode')})`} aria-label="Switch to overlay" onClick={() => set({ mode: 'overlay' })}>
+            ◫
+          </button>
+        )}
       </footer>
       {settings.clickThrough && overlay && <div className="ghost-hint">Click-through on · {keyName('clickThrough')} to interact</div>}
     </div>
@@ -669,7 +783,7 @@ export function App() {
  * Each map says how many of your quests have something left there. Checkmark on the current map; rarely played maps (Terminal) under a divider. Keyboard: arrows,
  * Enter, Escape, and typing a letter jumps to the first map starting with it.
  */
-function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: string) => void; quests: Map<string, number>; friends: FriendQuests[] }) {
+function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: string) => void; quests: Map<string, number>; friends: FriendQuests[]; /** Opens upward, from the bottom bar. */ up?: boolean }) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState(-1);
   const root = useRef<HTMLDivElement>(null);
@@ -714,7 +828,7 @@ function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: str
   };
 
   return (
-    <div className="mp no-drag" ref={root} onKeyDown={onKey}>
+    <div className={`mp no-drag${p.up ? ' up' : ''}`} ref={root} onKeyDown={onKey}>
       <button className={`mp-btn${open ? ' open' : ''}`} onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>
         <span className="mp-name">{current?.name ?? 'Choose map'}</span>
         <svg className="mp-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -805,12 +919,16 @@ function LayersMenu(p: { layers: Layer[]; hidden: boolean; onShowAll: () => void
 }
 
 const tabIcon = (d: string) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">${d}</svg>`;
+const VIEW_LABEL = { map: 'Map', quests: 'Tasks', loadout: 'Bring', story: 'Story' } as const;
 const TAB_ICON: Partial<Record<Tab, string>> = {
   map: tabIcon('<path d="M12 22s7-7.6 7-12.5A7 7 0 0 0 5 9.5C5 14.4 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.5"/>'),
   quests: tabIcon('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 6-7"/>'),
   loadout: tabIcon('<path d="M6 9h12v12H6zM9 9V6a3 3 0 0 1 6 0v3M9 14h6"/>'),
   story: tabIcon('<path d="M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5"/>'),
 };
+
+/** As along the top of the game's trader screen. */
+const TRADER_ORDER = ['Prapor', 'Therapist', 'Fence', 'Skier', 'Peacekeeper', 'Mechanic', 'Ragman', 'Jaeger', 'Ref'];
 
 const SHOT_HINT = 'In raid, press your screenshot key (PrtSc) to plot the route from where you are.';
 
@@ -857,152 +975,20 @@ function RouteSummary(p: {
   );
 }
 
-const EYE_OFF =
-  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18"/><path d="M10.6 6.1A10 10 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.1 3.7M6.6 6.6C3.7 8.4 2 12 2 12s3.5 6 10 6c1.6 0 3-.4 4.2-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
-
-/** Purple "K": this quest is needed for the Kappa container. */
-function KappaBadge({ task }: { task: ApiTask }) {
-  return task.kappaRequired ? (
-    <span className="kappa" title="Required for Kappa">
-      K
-    </span>
-  ) : null;
-}
-
 const EYE_ON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 
-/** Where to go next: a quest objective, or the extract once nothing is left. */
-interface NextStop {
-  objective: MapObjective | null;
-  extract: { name: string | null; info: ExtractInfo | null } | null;
-  metres: number;
-  floor: string | null;
-  /** Its direction on the map as drawn, degrees clockwise from the top. */
-  bearing: number;
-}
-
-/** An item's picture in an inventory slot; nothing when there's no picture or it can't load. */
-function ItemSlot({ item, size }: { item: { name: string; iconLink?: string | null } | null; size: 's' | 'l' }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (!item?.iconLink || failed === item.iconLink) return null;
-  return (
-    <span className={`slot ${size}`} title={item.name}>
-      <img src={item.iconLink} alt="" decoding="async" onError={() => setFailed(item.iconLink ?? null)} />
-    </span>
-  );
-}
-
-function NextStopCard({ next, mapName, colors }: { next: NextStop; mapName: string; colors: Record<ColorKey, string> }) {
-  const o = next.objective;
-  const item = o ? objectiveItem(o.objective) : null;
-  const info = next.extract?.info;
-  return (
-    <div className="next-card" title={o ? `${o.task.name}: ${o.objective.description}` : undefined}>
-      <div className="next-foot" title="Straight line from your last screenshot; the arrow points the way it lies on the map">
-        <span className="next-cap">{o ? 'Next stop' : 'Nearest extract'}</span>
-        <b>{next.metres.toLocaleString()} m</b>
-        {next.floor && <span>{next.floor}</span>}
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={{ transform: `rotate(${next.bearing}deg)` }} aria-hidden="true">
-          <path d="M12 2l7 19-7-4-7 4z" />
-        </svg>
-      </div>
-      <div className="next-main">
-        {item?.iconLink ? (
-          <ItemSlot item={item} size="l" />
-        ) : (
-          <span
-            className="slot l"
-            style={{ color: o ? colors[o.kind] : colors.exfil }}
-            dangerouslySetInnerHTML={{ __html: o ? glyph(o.kind, 26) : exfilGlyph(26) }}
-          />
-        )}
-        <div className="next-body">
-          <div className="next-text">{o ? shortObjective(o.objective.description, mapName) : (next.extract?.name ?? 'Extract')}</div>
-          {o && <div className="next-sub">{o.task.name}</div>}
-          {info && <div className="next-sub">{extractNeeds(info)}</div>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** The traders you have quests from here, as in the game's Tasks screen. Click one for only their quests. */
-function TraderStrip(p: { groups: { task: ApiTask; items: MapObjective[] }[]; done: Set<string>; value: string | null; onChange: (name: string | null) => void }) {
-  const traders = new Map<string, { image?: string | null; quests: number; ticked: number; total: number }>();
-  for (const { task, items } of p.groups) {
-    const t = traders.get(task.trader.name) ?? { image: task.trader.imageLink, quests: 0, ticked: 0, total: 0 };
-    t.quests++;
-    t.total += items.length;
-    t.ticked += items.filter((o) => p.done.has(o.objective.id)).length;
-    traders.set(task.trader.name, t);
-  }
-  // The wheel moves the strip sideways, until its end: then it scrolls the list as usual.
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = strip.current!;
-    const wheel = (e: WheelEvent) => {
-      const before = el.scrollLeft;
-      if (e.deltaX || e.ctrlKey) return;
-      el.scrollLeft += e.deltaY;
-      if (el.scrollLeft !== before) e.preventDefault();
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
-  }, []);
-  return (
-    <div className="ts" ref={strip} role="group" aria-label="Show one trader's quests">
-      {[...traders].map(([name, t]) => {
-        const on = name === p.value;
-        return (
-          <button key={name} className={on ? 'on' : ''} aria-pressed={on} title={on ? 'Show every trader' : `Only ${name}'s quests`} onClick={() => p.onChange(on ? null : name)}>
-            <span className="ts-im">
-              {t.image && <img src={t.image} alt="" decoding="async" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />}
-              <span className="ts-n">{t.quests}</span>
-            </span>
-            <span className="ts-nm">{name}</span>
-            <span className="ts-pr" title="Objectives ticked on this map">
-              {t.ticked}/{t.total}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function QuestPanel(p: {
-  objectives: MapObjective[];
-  done: Set<string>;
-  onToggle: (id: string) => void;
+interface ExtrasProps {
   mapName?: string;
-  hiddenHere: ApiTask[];
-  onHide: (taskIds: string | string[], hide: boolean) => void;
+  mapKey?: string;
   story: ReturnType<typeof storyForMap>;
   onStoryDone: (stepIds: string[], done: boolean) => void;
-  colors: Record<ColorKey, string>;
-  floorsOn: (o: MapObjective) => Floor[];
-  next: NextStop | null;
-  /** The route's stops, to list quests in the order you reach them. */
-  stops: { targetId: string }[];
-  pinned: Set<string>;
-  onTogglePin: (objectiveId: string) => void;
-  /** Squad friends who share their quests: named on the ones you both have. */
-  friends: FriendQuests[];
-  /** tarkov.dev normalizedName of the map shown, for the story start photos. */
-  mapKey?: string;
-}) {
-  // Quests you folded, by id: remembered across maps and restarts.
-  const [folded, setFolded] = useState<Set<string>>(() => new Set(load<string[]>('foldedQuests', [])));
-  const fold = (ids: string[], shut: boolean) => {
-    const next = new Set(folded);
-    for (const id of ids) {
-      if (shut) next.add(id);
-      else next.delete(id);
-    }
-    setFolded(next);
-    save('foldedQuests', [...next]);
-  };
+  hiddenHere: ApiTask[];
+  onHide: (taskIds: string | string[], hide: boolean) => void;
+}
+
+/** Under the quests: the main story's steps on this map, and quests you chose not to track. */
+function QuestExtras(p: ExtrasProps) {
   const storySection = p.story.length > 0 && (
     <section className="story">
       <h4>Main story on {p.mapName}</h4>
@@ -1027,16 +1013,6 @@ function QuestPanel(p: {
       <p className="muted credit">Story steps from the Escape from Tarkov Wiki (CC BY-SA). Not on the map: the wiki has no positions.</p>
     </section>
   );
-  const [trader, setTrader] = useState<string | null>(null);
-  const byTask = new Map<string, { task: ApiTask; items: MapObjective[] }>();
-  for (const o of p.objectives) {
-    const g = byTask.get(o.task.id) ?? { task: o.task, items: [] };
-    g.items.push(o);
-    byTask.set(o.task.id, g);
-  }
-  const mapName = p.mapName;
-  if (!mapName) return <div className="empty">Pick a map to see your quests there.</div>;
-  const nextCard = p.next && <NextStopCard next={p.next} mapName={mapName} colors={p.colors} />;
   const hiddenList = p.hiddenHere.length > 0 && (
     <section className="hidden-quests">
       <h4>Not tracked on {p.mapName}</h4>
@@ -1050,13 +1026,64 @@ function QuestPanel(p: {
       ))}
     </section>
   );
+  return (
+    <>
+      {storySection}
+      {hiddenList}
+    </>
+  );
+}
+
+function QuestPanel(p: {
+  objectives: MapObjective[];
+  done: Set<string>;
+  onToggle: (id: string) => void;
+  mapName?: string;
+  hiddenHere: ApiTask[];
+  onHide: (taskIds: string | string[], hide: boolean) => void;
+  story: ReturnType<typeof storyForMap>;
+  onStoryDone: (stepIds: string[], done: boolean) => void;
+  colors: Record<ColorKey, string>;
+  floorsOn: (o: MapObjective) => Floor[];
+  next: NextStop | null;
+  /** The route's stops, to list quests in the order you reach them. */
+  stops: { targetId: string }[];
+  pinned: Set<string>;
+  onTogglePin: (objectiveId: string) => void;
+  /** Squad friends who share their quests: named on the ones you both have. */
+  friends: FriendQuests[];
+  /** No room for the next stop's picture (overlay): one line instead. */
+  slim?: boolean;
+  /** tarkov.dev normalizedName of the map shown, for the story start photos. */
+  mapKey?: string;
+}) {
+  // Quests you folded, by id: remembered across maps and restarts.
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(load<string[]>('foldedQuests', [])));
+  const fold = (ids: string[], shut: boolean) => {
+    const next = new Set(folded);
+    for (const id of ids) {
+      if (shut) next.add(id);
+      else next.delete(id);
+    }
+    setFolded(next);
+    save('foldedQuests', [...next]);
+  };
+  const [trader, setTrader] = useState<string | null>(null);
+  const byTask = new Map<string, { task: ApiTask; items: MapObjective[] }>();
+  for (const o of p.objectives) {
+    const g = byTask.get(o.task.id) ?? { task: o.task, items: [] };
+    g.items.push(o);
+    byTask.set(o.task.id, g);
+  }
+  const mapName = p.mapName;
+  if (!mapName) return <div className="empty">Pick a map to see your quests there.</div>;
+  const nextCard = p.next && (p.slim ? <NextBar next={p.next} mapName={mapName} /> : <NextStopCard next={p.next} mapName={mapName} colors={p.colors} />);
   if (byTask.size === 0)
     return (
       <div className="list">
         {nextCard}
         <div className="empty">No tracked quests on {p.mapName}. If that's wrong, check Settings → My quests.</div>
-        {storySection}
-        {hiddenList}
+        <QuestExtras {...p} />
       </div>
     );
   const renderQuest = ({ task, items }: { task: ApiTask; items: MapObjective[] }) => {
@@ -1071,11 +1098,7 @@ function QuestPanel(p: {
           <span className="q-title">
             {task.name} <KappaBadge task={task} />
             <small>{task.trader.name}</small>
-            {p.friends.filter((f) => f.ids.has(task.id)).map((f, i) => (
-              <span key={i} className="q-with" style={{ '--c': f.color } as CSSProperties} title={`${f.name} has this quest too`}>
-                {f.name}
-              </span>
-            ))}
+            <FriendsWith friends={p.friends} id={task.id} />
           </span>
           <span className="q-prog" title="Objectives ticked on this map">
             {ticked}/{items.length}
@@ -1090,44 +1113,7 @@ function QuestPanel(p: {
           dangerouslySetInnerHTML={{ __html: EYE_OFF }}
         />
       </h3>
-      {!shut && items.map((o) => {
-        const on = p.floorsOn(o);
-        const chip = floorChip(on);
-        return (
-          <label key={o.objective.id} className={`obj${p.done.has(o.objective.id) ? ' done' : ''}`}>
-            <input type="checkbox" checked={p.done.has(o.objective.id)} onChange={() => p.onToggle(o.objective.id)} />
-            <span className="obj-ic" title={MARKER_LABEL[o.kind]} dangerouslySetInnerHTML={{ __html: glyph(o.kind, 14) }} />
-            <span className="obj-text" title={o.objective.description}>
-              {killCount(o.objective) !== null && (
-                <span className="obj-kills" title={`${killCount(o.objective)} kills needed`}>
-                  ×{killCount(o.objective)}
-                </span>
-              )}
-              {shortObjective(o.objective.description, mapName)}
-              {o.objective.optional && <em> (optional)</em>}
-              {o.locations.length === 0 && <em className="muted"> · {!o.anyMap ? 'no map position' : /\b(Raiders|Rogues)$/.test(o.objective.description) ? 'any map they spawn on' : 'any map'}</em>}
-              {(o.areas.length > 0 || o.spots.flat().length > 1) && (
-                <button
-                  className={`obj-pin${p.pinned.has(o.objective.id) ? ' on' : ''}`}
-                  title={o.areas.length > 0 ? 'Show the kill zone on the map' : 'Show every spawn point on the map'}
-                  onClick={(ev) => {
-                    ev.preventDefault(); // inside the objective's label: don't tick it off
-                    p.onTogglePin(o.objective.id);
-                  }}
-                >
-                  {o.areas.length > 0 ? 'Zone' : `Spawns (${o.spots.flat().length})`}
-                </button>
-              )}
-            </span>
-            {chip && (
-              <span className="obj-floor" title={on.map((f) => f.name).join(' / ')}>
-                {chip}
-              </span>
-            )}
-            <ItemSlot item={objectiveItem(o.objective)} size="s" />
-          </label>
-        );
-      })}
+      {!shut && items.map((o) => <ObjectiveRow key={o.objective.id} o={o} mapName={mapName} {...p} />)}
     </section>
     );
   };
@@ -1177,8 +1163,7 @@ function QuestPanel(p: {
           {anywhere.map(renderQuest)}
         </div>
       )}
-      {storySection}
-      {hiddenList}
+      <QuestExtras {...p} />
     </div>
   );
 }

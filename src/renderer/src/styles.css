@@ -1172,3 +1172,138 @@ input[type='range'] { accent-color: #a8a699; }
   .tab-ic { display: none; }
   .overlay .tabs button { font-size: 12.5px; }
 }
+/* ---------- Screens: Map, Tasks, Bring and Story along the top, as in the game's trader screens ---------- */
+.top { flex: none; display: flex; align-items: flex-end; height: 44px; padding: 0 10px; border-bottom: 2px solid #cfc9a4; box-shadow: 0 1px 8px #cfc9a455; }
+.views { display: flex; align-items: flex-end; min-width: 0; }
+.views button {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; height: 30px; margin-right: -16px; padding: 0 34px 0 34px; border: 0; background: #0d0f0f; color: #a7a79c;
+  font: 400 15.5px/1 var(--hd); text-transform: uppercase; white-space: nowrap; clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 0 100%);
+}
+.views button:first-child { padding-left: 18px; }
+.views button:hover { color: #fff; }
+.views button.on { z-index: 1; height: 32px; background: linear-gradient(#f5f5f6, #c9c9c8 45%, #83847d); color: #0b0b0a; }
+.views button:focus-visible { outline-offset: -3px; }
+.top .mp { flex: 0 1 auto; align-self: center; }
+.top .mp-btn { height: 34px; padding: 0 4px 0 12px; border-color: transparent; background: none; box-shadow: none; font: 400 20px/1 var(--hd); color: #efeee6; text-transform: uppercase; }
+.top .mp-btn:hover { background: #ffffff12; }
+.top .mp-chev { background: none; }
+.top .mp-pop { right: 0; left: auto; }
+/* Overlay and small windows: the four screens share the whole width. */
+.top.compact { height: 36px; padding: 0; }
+.compact .views { flex: 1; }
+.compact .views button { flex: 1 1 0; min-width: 0; margin-right: -14px; padding: 0 24px 0 20px; font-size: 14px; }
+.compact .views button:first-child { padding-left: 8px; }
+.compact .views button:last-child { margin-right: 0; padding-right: 16px; }
+.bar.grip, .overlay .bar.grip { height: 26px; padding: 0 2px 0 9px; gap: 0; }
+.grip .brand { font-size: 12.5px; color: #96978f; }
+.grip .icon, .overlay .grip .icon { height: 24px; min-width: 28px; padding: 0; line-height: 1; }
+
+/* Bottom bar: everything that isn't a screen. */
+.status, .windowed .status { position: relative; z-index: 800; flex: none; gap: 0; height: 32px; padding: 0 2px 0 10px; overflow: visible; }
+.status > span:not(.grow):not(.mode) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status .mode { flex: none; margin-right: 14px; color: #c5c6bd; text-transform: uppercase; }
+.status .ly { flex: none; }
+.status .ly-btn, .status .ly-btn.open, .status .ly-btn:hover, .status .hud-ic { height: 31px; }
+.status .ly-btn, .status .hud-ic { flex: none; border: 0; border-left: 1px solid #2a2b29; }
+.status .ly-btn:not(.open):not(:hover), .status .hud-ic:not(.on):not(:hover) { background: none; }
+.status .ly-pop { bottom: 36px; }
+.status .hud-ic { width: 34px; color: #c5c6bd; }
+.status .hud-ic.on { color: var(--sel-text); }
+.status .mp { flex: 0 1 auto; min-width: 84px; }
+.status .mp-btn { width: 100%; height: 31px; padding: 0 2px 0 10px; border: 0; background: none; box-shadow: none; text-transform: uppercase; font-size: 13.5px; }
+.status:has(.mp) { padding-left: 0; }
+.status .mp-chev { background: none; transform: rotate(180deg); }
+.status .mp-btn.open .mp-chev { transform: none; }
+.mp.up .mp-pop { top: auto; bottom: calc(100% + 5px); max-height: calc(100vh - 110px); }
+
+/* Map: framed like a picture in the game, its name in the corner. */
+.map-slot { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 0; }
+.map-slot.away { display: none; }
+.map-slot .map-panel, .windowed .body .map-slot .map-panel { flex: 1 1 0; min-width: 0; min-height: 0; flex-direction: column; border: 0; }
+.map-slot .map { flex: 1 1 0; }
+.windowed .body { gap: 6px; padding: 6px; }
+.windowed .body .map-slot .map-panel { border: 1px solid #b9b9ae; }
+.windowed .body .side { flex: 0 0 min(350px, 50%); }
+.windowed .body .side:only-child, .windowed .body .side.full, .windowed .body .map-slot.away + .side { flex: 1 1 0; }
+.map-title { left: 14px; right: 60px; text-align: left; }
+.map-title b { text-transform: uppercase; }
+.map-tools { position: absolute; right: 6px; bottom: 6px; z-index: 700; display: flex; gap: 2px; }
+.map-tools .hud-ic, .map-tools .hud-ic:first-child { height: 28px; border: 1px solid #2f3335; background: #0d0f0fe6; }
+.map-tools .hud-ic.on { background: var(--stone); }
+.overlay .map-note { right: 110px; }
+.next-bar { flex: none; display: flex; align-items: center; min-height: 36px; height: auto; margin: 4px; padding-right: 10px; }
+.next-bar .next-cap { min-height: 36px; margin: 0; padding: 0 20px 0 10px; font-size: 13.5px; }
+.next-what { flex: 1; min-width: 0; padding: 4px 0; font-size: 13.5px; line-height: 1.2; color: #ece7d8; }
+.next-bar b { font-size: 15px; white-space: nowrap; }
+.next-bar svg { flex: none; }
+.list > .next-bar { margin: 0 0 8px; }
+
+/* Tabs beside the map: as wide as their words need. */
+.tabs { flex: none; }
+.tabs button { flex: 1 1 auto; margin-right: -12px; padding: 0 26px 0 24px; }
+.tabs button:first-child { padding-left: 10px; }
+.tabs button:last-child { padding-right: 10px; }
+
+/* Tasks: traders on top, quests left, the open quest and its map right. */
+.windowed .body.tasks {
+  display: grid; gap: 0 12px; padding: 0 6px 6px; grid-template-columns: minmax(280px, 28%) minmax(0, 1fr) minmax(190px, 24%);
+  grid-template-rows: auto auto minmax(190px, 47%) minmax(0, 1fr); grid-template-areas: 'strip strip strip' 'head head head' 'list map text' 'list more more';
+}
+.tasks .map-slot { grid-area: map; }
+.tv-strip { grid-area: strip; display: flex; margin: 0 -6px; background: linear-gradient(90deg, #0a0b0b, #14150f 60%, #26261a); border-bottom: 2px solid #cfc9a4; }
+.tv-strip .ts { flex: 0 1 auto; min-width: 0; margin: 0; border: 0; background: none; }
+.tv-strip .ts button { min-width: 84px; }
+.tv-strip .ts-im { height: 64px; }
+.tv-strip .ts button:disabled { opacity: 0.42; cursor: default; }
+.tv-sum { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 5px; max-width: 260px; margin-left: auto; padding: 8px 14px; text-align: right; color: #c8c8bc; }
+.tv-sum b { font: 400 16px/1.2 var(--hd); color: #f2f1ea; }
+.tv-sum em { font-style: normal; color: #7fc4ea; }
+.tv-head { grid-area: head; display: flex; align-items: center; gap: 10px; min-height: 42px; margin: 6px 0 8px; padding-right: 8px; background: var(--mesh), var(--brown); font: 400 15px/1 var(--hd); color: #c9c5b5; }
+.tv-head .next-cap {
+  align-self: stretch; display: flex; align-items: center; justify-content: center; width: calc(28% - 2px); min-width: 282px; padding-right: 10px; background: var(--mesh), linear-gradient(#3d3e3c, #2b2c2b); color: #e9e8e0;
+  font: 400 17px/1 var(--hd); text-transform: uppercase; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+}
+.tv-head .next-cap.quiet { color: #96978f; }
+.tv-head .q-title { font-size: 18px; }
+.tv-head b { flex: none; color: var(--accent); font: 400 18px/1 var(--hd); }
+.tv-head svg { flex: none; }
+.tv-head > svg { color: var(--accent); }
+.tv-floor { flex: none; }
+.tv-head .hide-btn { opacity: 1; }
+.top .mp-chev { width: 14px; height: 14px; }
+.tv-list { grid-area: list; display: flex; flex-direction: column; min-height: 0; }
+.tv-list .list { padding: 0; }
+.tv-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 38px; margin-bottom: 8px; padding: 6px 10px; background: #171918; color: #c6ccca; }
+.tv-filter label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tv-filter span { margin-left: auto; }
+.tv-filter input[type='checkbox'] { appearance: none; position: relative; width: 16px; height: 16px; margin: 0; border: 1.5px solid #b6b7ad; border-radius: 0; background: none; }
+.tv-filter input[type='checkbox']:checked::after { content: ''; position: absolute; left: 4px; top: 0; width: 5px; height: 9px; border: solid #e9e8e0; border-width: 0 2px 2px 0; transform: rotate(42deg); }
+.tv-q { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin-bottom: 4px; padding: 0 12px 0 10px; border: 0; background: var(--mesh), var(--brown); text-align: left; }
+.tv-q:hover { background: #3a2c14; }
+.tv-q.on, .tv-q.on:hover { background: var(--stone); }
+.tv-q.on .q-title, .tv-q.on .q-prog, .tv-q.on .q-ic { color: #0b0b0a; }
+.tv-q.on .q-with { padding: 3px 6px; background: #14150f; }
+.tv-text { grid-area: text; min-height: 0; overflow: auto; color: #aab6ba; }
+.tv-lead { font: 400 17px/1.3 var(--hd); color: #f2f1ea; }
+.tv-text p { margin: 10px 0 0; line-height: 1.4; }
+.tv-text .q-with:first-child { margin-left: 0; }
+.tv-more { grid-area: more; min-height: 0; padding: 0; }
+.tv-more h4 { background: none; padding: 8px 0 2px; margin: 4px 0; }
+.list.tv-more > h4:first-child { margin-top: 2px; }
+.tv-bring { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 3px; }
+.tv-bring > div { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 3px 8px 3px 4px; background: #16181899; color: #aeb8ba; line-height: 1.25; }
+
+/* Bring and Story over the whole window: side by side instead of one long strip. */
+.side.full > .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0 10px; align-content: start; align-items: start; padding: 4px; }
+.side.full > .list > .seg, .side.full > .list > .keep, .side.full > .list > .keep-note, .side.full > .list > .empty, .side.full > .settings > * { grid-column: 1 / -1; }
+.side.full .seg { max-width: 420px; }
+.side.full .list > section > h4:first-child { margin-top: 0; }
+.side.full .story-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 0 10px; align-items: start; }
+.side.full .story-group > h4 { grid-column: 1 / -1; }
+.side.full .keep-grid { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
+@media (max-width: 360px) {
+  .compact .views button { padding: 0 18px 0 15px; font-size: 13px; clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 100%, 0 100%); }
+  .compact .views button:first-child { padding-left: 4px; }
+  .compact .views button:last-child { padding-right: 10px; }
+  .status .ly-btn { padding: 0 8px; }
+}
