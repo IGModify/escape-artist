@@ -68,6 +68,10 @@ export interface Settings {
   hiddenQuests: string[];
   /** Per mode manual overrides on top of what the logs say: taskId -> active? */
   manualQuests: Partial<Record<GameMode, Record<string, boolean>>>;
+  /** The nickname you use in squads, kept between squads. */
+  squadName?: string;
+  /** The squad you're in (id: random per squad), until you leave it. */
+  squad?: { code: string; name: string; id: string } | null;
   overlayBounds?: { x: number; y: number; width: number; height: number };
   windowedBounds?: { x: number; y: number; width: number; height: number };
 }

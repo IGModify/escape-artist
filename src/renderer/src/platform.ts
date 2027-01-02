@@ -12,7 +12,7 @@ import { QuestImageSource, type GuideImage } from '@shared/questImages';
 import { parseScreenshotName, reduceQuestLog, type ProfileReset } from '@shared/parsers';
 import { detectResets, modesToClear, withPrestiges } from '@shared/resets';
 import type { TarkovData } from '@shared/tarkovTypes';
-import type { GameMode, MainState, QuestEvent, RaidEvent, Settings, Vec3 } from '@shared/types';
+import type { GameMode, MainState, QuestEvent, RaidEvent, Settings } from '@shared/types';
 
 const storage: DataStorage = {
   read: (p) => invoke<string | null>('store_read', { path: `cache/${p}` }),
@@ -301,9 +301,10 @@ export const api = {
     state.prestige = null;
     emit();
   },
-  setPlayer: async (position: Vec3 | null) => {
+  /** Forget your last screenshot position. */
+  clearPlayer: async () => {
     await ready;
-    state.player = position ? { position, yaw: 0, file: 'manual' } : null;
+    state.player = null;
     emit();
   },
   pickFolder: async (title: string): Promise<string | null> => {

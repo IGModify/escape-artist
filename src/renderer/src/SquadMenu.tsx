@@ -6,10 +6,10 @@ const IC_SQUAD =
   '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.500M18 14.500c2.300.700 3.500 2.700 3.500 5.500"/></svg>';
 
 /** Squad: share screenshot positions with friends who have the same code. */
-export function SquadMenu(p: { squad: Squad; mapName: (key: string) => string }) {
+export function SquadMenu(p: { squad: Squad; name: string; onName: (name: string) => void; mapName: (key: string) => string }) {
   const { squad } = p;
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(() => localStorage.getItem('squadName') ?? '');
+  const [name, setName] = useState(p.name);
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -43,7 +43,10 @@ export function SquadMenu(p: { squad: Squad; mapName: (key: string) => string })
           <div>
             <label>
               Your nickname
-              <input type="text" value={name} maxLength={MAX_NAME} placeholder="What friends see" onChange={(e) => setName(e.target.value)} />
+              <input type="text" value={name} maxLength={MAX_NAME} placeholder="What friends see" onChange={(e) => {
+                  setName(e.target.value);
+                  p.onName(cleanName(e.target.value));
+                }} />
             </label>
             <button className="sq-main" disabled={!nick} onClick={() => squad.join(newCode(), nick)}>
               Create a squad

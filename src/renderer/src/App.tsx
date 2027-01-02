@@ -102,7 +102,6 @@ export function App() {
     }
   };
 
-  const [pickingStart, setPickingStart] = useState(false);
   const [showQuests, setShowQuests] = useState<boolean>(() => load('showQuests', true));
   const [showRoute, setShowRoute] = useState<boolean>(() => load('showRoute', true));
   const [showSpawns, setShowSpawns] = useState<boolean>(() => load('showSpawns', true));
@@ -307,10 +306,10 @@ export function App() {
   const [floorId, setFloorId] = useState<string | null>(null);
   useEffect(() => setFloorId(defaultFloor(floors)?.id ?? null), [floors]);
   const overlayMode = main?.settings.mode === 'overlay';
-  const shot = main?.player && main.player.file !== 'manual' ? main.player : null;
+  const shot = main?.player ?? null;
   const shotKey = shot ? `${shot.file}|${shot.position.x}|${shot.position.y}|${shot.position.z}` : null;
   // Squad: friends get each new screenshot's position once, if it's known which map it's on.
-  const squad = useSquad();
+  const squad = useSquad(main?.settings.squad);
   const shared = useRef<string | null>(null);
   // A new screenshot: show the map you're on. The game log names the raid's map; if the position
   // fits it and another map is picked, switch (the map view then centres on you and pulses).
@@ -380,10 +379,6 @@ export function App() {
   const toggleDone = useCallback((id: string) => {
     void api.setObjectivesDone([id], !done.has(id));
   }, [done]);
-  const onPickStart = useCallback((p: Vec3) => {
-    void api.setPlayer(p);
-    setPickingStart(false);
-  }, []);
 
   if (!main || !settings) return <div className="shell loading">Starting…</div>;
   const overlay = settings.mode === 'overlay';
@@ -435,8 +430,6 @@ export function App() {
             photosFor={photosOn ? photosFor : undefined}
             pinned={pinned}
             onTogglePin={togglePin}
-            pickingStart={pickingStart}
-            onPickStart={onPickStart}
             onToggleDone={toggleDone}
           />
           {!overlay && map && (
@@ -450,17 +443,10 @@ export function App() {
             {!overlay && showRoute && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
             <div className="hud-right">
             <div className="hud-buttons hud-group">
-              <SquadMenu squad={squad} mapName={(key) => maps.find((m) => m.normalizedName === key)?.name ?? key} />
+              <SquadMenu squad={squad} name={settings.squadName ?? ''} onName={(squadName) => set({ squadName })} mapName={(key) => maps.find((m) => m.normalizedName === key)?.name ?? key} />
               <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
-              <button
-                className={`hud-ic${pickingStart ? ' on' : ''}`}
-                onClick={() => setPickingStart((v) => !v)}
-                title={pickingStart ? 'Click the map where you are' : 'Set start: click the map where you are'}
-                aria-label="Set start"
-                dangerouslySetInnerHTML={{ __html: IC_START }}
-              />
               {routeStart && (
-                <button className="hud-ic" onClick={() => void api.setPlayer(null)} title="Clear your position" aria-label="Clear" dangerouslySetInnerHTML={{ __html: IC_CLEAR }} />
+                <button className="hud-ic" onClick={() => void api.clearPlayer()} title="Clear your position" aria-label="Clear" dangerouslySetInnerHTML={{ __html: IC_CLEAR }} />
               )}
             </div>
             {/* View controls, kept apart from the per-layer toggles. */}
@@ -1538,7 +1524,7 @@ function StatusLine({ main, activeCount, hiddenCount }: { main: MainState; activ
     <span>
       Logs ✓{activeCount !== null && ` · ${activeCount} active quests`}
       {hiddenCount > 0 && ` (${hiddenCount} not tracked)`}
-      {main.player && ` · position from ${main.player.file === 'manual' ? 'map click' : 'screenshot'}`}
+      {main.player && ' · position from screenshot'}
     </span>
   );
 }
@@ -1844,6 +1830,5 @@ const IC_QUESTS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
 const IC_ROUTE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h8"/></svg>';
 const IC_SPAWNS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>';
 const IC_EXTRACTS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h6v16h-6"/><path d="M10 16l4-4-4-4M4 12h10"/></svg>';
-const IC_START = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
 const IC_CLEAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 

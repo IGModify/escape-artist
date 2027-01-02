@@ -1,17 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MARKER_MAX_AGE, open, seal, squadKeys, stillHere, withMessage, type SquadKeys, type SquadMember, type SquadMessage, type SquadShot } from '@shared/squad';
+import type { Settings } from '@shared/types';
 import { api } from './platform';
 
 /** The relay. Everything sent there is encrypted first (see shared/squad.ts). */
 const RELAY = 'https://ntfy.sh';
-const KEY = 'squad';
 
-interface Joined {
-  code: string;
-  name: string;
-  /** Random per squad, so you aren't recognisable from one squad to the next. */
-  id: string;
-}
+type Joined = NonNullable<Settings['squad']>;
 
 export interface Squad {
   joined: Joined | null;
@@ -25,17 +20,11 @@ export interface Squad {
   share: (shot: SquadShot) => void;
 }
 
-const stored = (): Joined | null => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? 'null') as Joined | null;
-  } catch {
-    return null;
-  }
-};
-
 /** Off until you create or join a squad; nothing is sent or received before that. */
-export function useSquad(): Squad {
-  const [joined, setJoined] = useState<Joined | null>(stored);
+export function useSquad(saved: Settings['squad']): Squad {
+  const { code, name, id } = saved ?? {};
+  // Settings are a new object after every change: only a different squad may reconnect.
+  const joined = useMemo<Joined | null>(() => (code && name && id ? { code, name, id } : null), [code, name, id]);
   const [members, setMembers] = useState<SquadMember[]>([]);
   const [online, setOnline] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -121,15 +110,11 @@ export function useSquad(): Squad {
 
   const join = useCallback((code: string, name: string) => {
     const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const me = { code, name, id };
-    localStorage.setItem(KEY, JSON.stringify(me));
-    localStorage.setItem('squadName', name);
-    setJoined(me);
+    void api.setSettings({ squad: { code, name, id }, squadName: name });
   }, []);
   const leave = useCallback(() => {
     void send('bye');
-    localStorage.removeItem(KEY);
-    setJoined(null);
+    void api.setSettings({ squad: null });
   }, [send]);
   const share = useCallback(
     (shot: SquadShot) => {

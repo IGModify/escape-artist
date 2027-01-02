@@ -54,7 +54,6 @@ select, input:not([type]) , input[type='text'] {
 
 .map-panel { position: relative; min-height: 0; display: flex; }
 .map { flex: 1; background: #0d0f11; }
-.map.picking { cursor: crosshair; }
 .map .leaflet-container, .leaflet-container { background: #0d0f11; }
 .map-hud {
   position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 500; display: flex; gap: 8px; align-items: flex-end;
@@ -830,7 +829,10 @@ button:focus-visible, summary:focus-visible { outline: 1px solid var(--accent); 
 .sq-pop .sq-problem { color: #e5a13a; }
 .sq-pop .sq-leave { display: block; margin: 10px 12px; }
 @media (max-width: 360px) { .sq-word { display: none; } }
-.floors-stack { padding: 0; gap: 0; }
+/* Never down over the buttons below: in a very low window the floors scroll instead. */
+.floors { max-height: calc(100% - 56px); }
+.floors-stack { min-height: 0; padding: 0; gap: 0; overflow-y: auto; scrollbar-width: none; }
+.floor-btn { flex: none; }
 .floor-btn { height: 32px; border: 0; border-bottom: 1px solid var(--hair); border-radius: 0; font: 600 14.5px/1 var(--hd); }
 .floor-btn:last-child { border-bottom: 0; }
 .floor-btn.on { background: var(--sel); color: var(--sel-text); }

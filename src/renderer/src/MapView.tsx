@@ -114,8 +114,6 @@ export interface MapViewProps {
   now: number;
   /** tarkov.dev normalizedName of the map shown. */
   mapKey: string;
-  pickingStart: boolean;
-  onPickStart: (p: Vec3) => void;
   onToggleDone: (objectiveId: string) => void;
   /** Player spawn points for your side; empty when hidden. */
   spawns: { name: string | null; position: Vec3 }[];
@@ -165,10 +163,6 @@ export function MapView(props: MapViewProps) {
     baseTiles.current =
       d.tilePath && !d.svgPath ? L.tileLayer(d.tilePath, tileOptions(d, bounds)).addTo(m) : null;
     overlays.current = L.layerGroup().addTo(m);
-    m.on('click', (e: L.LeafletMouseEvent) => {
-      if (!handlers.current.pickingStart) return;
-      handlers.current.onPickStart({ x: e.latlng.lng, y: floorHeight(handlers.current.floor), z: e.latlng.lat });
-    });
     // PageUp / PageDown step through floors while the map has focus.
     const onKey = (e: KeyboardEvent) => {
       const { floors, floor, onFloor } = handlers.current;
@@ -197,11 +191,6 @@ export function MapView(props: MapViewProps) {
       baseTiles.current = null;
     };
   }, [props.display, props.rotation]);
-
-  // Crosshair while picking your start, toggled directly so Leaflet's own classes survive.
-  useEffect(() => {
-    el.current?.classList.toggle('picking', props.pickingStart);
-  }, [props.pickingStart, props.display, props.rotation]);
 
   // SVG drawing: parsed once per map; which groups show is decided by the floor effect below.
   useEffect(() => {
@@ -691,7 +680,7 @@ export function MapView(props: MapViewProps) {
 
   // A new screenshot position: pulse a few rings on the spot, so you see at a glance where you
   // are. The zoom stays as it is; the map only pans if you're off screen.
-  const shot = props.player && props.player.file !== 'manual' ? props.player : null;
+  const shot = props.player;
   const shotKey = shot ? `${shot.file}|${shot.position.x}|${shot.position.z}` : null;
   const [offMap, setOffMap] = useState(false);
   useEffect(() => {
@@ -731,7 +720,7 @@ export function MapView(props: MapViewProps) {
       )}
       {/* Route-number badges match the route line. */}
       {/* className stays fixed: Leaflet adds its own classes to this element, and React rewriting
-          className (e.g. for "picking") would wipe them and break the map's layout. */}
+          className would wipe them and break the map's layout. */}
       <div ref={el} className="map" style={{ '--route': props.colors.route } as CSSProperties} />
       {props.floors.length > 0 && props.floor && (
         <FloorPicker
@@ -933,15 +922,6 @@ function stackList(st: Entry[], c: Record<ColorKey, string>, multi: boolean, cli
 /** ▲ for a spot above the floor shown, ▼ below it. */
 function floorBadge(where: Floor, shown: Floor): string {
   return `<span class="mk-f" title="${escapeHtml(where.name)}">${where.level > shown.level ? '▲' : '▼'}</span>`;
-}
-
-/** A height on the floor shown, for a start point picked by clicking the map. */
-function floorHeight(f: Floor | null): number {
-  const h = f?.extents[0]?.height;
-  if (!f || !h || (f.base && h[0] <= 0 && 0 < h[1])) return 0;
-  const lo = Math.max(h[0], -50);
-  const hi = Math.min(h[1], 100);
-  return (lo + hi) / 2;
 }
 
 function tileOptions(d: MapDisplay, bounds: L.LatLngBounds): L.TileLayerOptions {
