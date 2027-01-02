@@ -28,7 +28,7 @@ describe('squad messages', () => {
     expect(text.length).toBe((await seal(one.key, { kind: 'hi', id: A, name: 'M', seq: 2 })).length);
     expect(await open(one.key, text)).toEqual(at(1));
     expect(await open(two.key, text)).toBeNull();
-    expect(await open(one.key, (text[20] === 'A' ? 'B' : 'A') + text.slice(1))).toBeNull();
+    expect(await open(one.key, (text[0] === 'A' ? 'B' : 'A') + text.slice(1))).toBeNull();
     expect(await open(one.key, 'hello')).toBeNull();
   });
   it('keeps one size that the sender accepts, even with the most quests and a long name', async () => {
