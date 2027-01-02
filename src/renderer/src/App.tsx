@@ -477,6 +477,7 @@ export function App() {
     <nav className="tabs">
       {(overlay ? (['map', 'quests', 'loadout', 'story'] as Tab[]) : (['map', 'loadout', 'story'] as Tab[])).map((t) => (
         <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+          <span className="tab-ic" dangerouslySetInnerHTML={{ __html: TAB_ICON[t === 'map' && !overlay ? 'quests' : t] ?? '' }} />
           {t === 'map' && overlay ? 'Map' : t === 'map' || t === 'quests' ? 'Quests' : t === 'loadout' ? 'Bring' : 'Story'}
           {(t === 'quests' || (t === 'map' && !overlay)) && questCount > 0 && <span className="tab-n">{questCount}</span>}
           {t === 'loadout' && bring.length > 0 && <span className="tab-n">{bring.length}</span>}
@@ -636,7 +637,8 @@ export function App() {
       </main>
 
       <footer className="status">
-        <StatusLine main={main} activeCount={data ? active.length : null} hiddenCount={data ? active.length - tracked.length : 0} />
+        {/* In the overlay the map's own buttons need this row. */}
+        {!(overlay && tab === 'map') && <StatusLine main={main} activeCount={data ? active.length : null} hiddenCount={data ? active.length - tracked.length : 0} />}
       </footer>
       {settings.clickThrough && overlay && <div className="ghost-hint">Click-through on · Ctrl+Alt+L to interact</div>}
     </div>
@@ -782,6 +784,14 @@ function LayersMenu(p: { layers: Layer[]; hidden: boolean; onShowAll: () => void
   );
 }
 
+const tabIcon = (d: string) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">${d}</svg>`;
+const TAB_ICON: Partial<Record<Tab, string>> = {
+  map: tabIcon('<path d="M12 22s7-7.6 7-12.5A7 7 0 0 0 5 9.5C5 14.4 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  quests: tabIcon('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 6-7"/>'),
+  loadout: tabIcon('<path d="M6 9h12v12H6zM9 9V6a3 3 0 0 1 6 0v3M9 14h6"/>'),
+  story: tabIcon('<path d="M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5"/>'),
+};
+
 const SHOT_HINT = 'In raid, press your screenshot key (PrtSc) to plot the route from where you are.';
 
 /** Under the map's name: your quests here, and the route once your position on this map is known. */
@@ -869,6 +879,14 @@ function NextStopCard({ next, mapName, colors }: { next: NextStop; mapName: stri
   const info = next.extract?.info;
   return (
     <div className="next-card" title={o ? `${o.task.name}: ${o.objective.description}` : undefined}>
+      <div className="next-foot" title="Straight line from your last screenshot; the arrow points the way it lies on the map">
+        <span className="next-cap">{o ? 'Next stop' : 'Nearest extract'}</span>
+        <b>{next.metres.toLocaleString()} m</b>
+        {next.floor && <span>{next.floor}</span>}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style={{ transform: `rotate(${next.bearing}deg)` }} aria-hidden="true">
+          <path d="M12 2l7 19-7-4-7 4z" />
+        </svg>
+      </div>
       <div className="next-main">
         {item?.iconLink ? (
           <ItemSlot item={item} size="l" />
@@ -880,19 +898,42 @@ function NextStopCard({ next, mapName, colors }: { next: NextStop; mapName: stri
           />
         )}
         <div className="next-body">
-          <div className="next-cap">{o ? 'Next stop' : 'Nearest extract'}</div>
           <div className="next-text">{o ? shortObjective(o.objective.description, mapName) : (next.extract?.name ?? 'Extract')}</div>
           {o && <div className="next-sub">{o.task.name}</div>}
           {info && <div className="next-sub">{extractNeeds(info)}</div>}
         </div>
       </div>
-      <div className="next-foot" title="Straight line from your last screenshot; the arrow points the way it lies on the map">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style={{ transform: `rotate(${next.bearing}deg)` }} aria-hidden="true">
-          <path d="M12 2l7 19-7-4-7 4z" />
-        </svg>
-        <b>{next.metres.toLocaleString()} m</b>
-        {next.floor && <span>{next.floor}</span>}
-      </div>
+    </div>
+  );
+}
+
+/** The traders you have quests from here, as in the game's Tasks screen. Click one for only their quests. */
+function TraderStrip(p: { groups: { task: ApiTask; items: MapObjective[] }[]; done: Set<string>; value: string | null; onChange: (name: string | null) => void }) {
+  const traders = new Map<string, { image?: string | null; quests: number; ticked: number; total: number }>();
+  for (const { task, items } of p.groups) {
+    const t = traders.get(task.trader.name) ?? { image: task.trader.imageLink, quests: 0, ticked: 0, total: 0 };
+    t.quests++;
+    t.total += items.length;
+    t.ticked += items.filter((o) => p.done.has(o.objective.id)).length;
+    traders.set(task.trader.name, t);
+  }
+  return (
+    <div className="ts" role="group" aria-label="Show one trader's quests">
+      {[...traders].map(([name, t]) => {
+        const on = name === p.value;
+        return (
+          <button key={name} className={on ? 'on' : ''} aria-pressed={on} title={on ? 'Show every trader' : `Only ${name}'s quests`} onClick={() => p.onChange(on ? null : name)}>
+            <span className="ts-im">
+              {t.image && <img src={t.image} alt="" decoding="async" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />}
+              <span className="ts-n">{t.quests}</span>
+            </span>
+            <span className="ts-nm">{name}</span>
+            <span className="ts-pr" title="Objectives ticked on this map">
+              {t.ticked}/{t.total}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -951,6 +992,7 @@ function QuestPanel(p: {
       <p className="muted credit">Story steps from the Escape from Tarkov Wiki (CC BY-SA). Not on the map: the wiki has no positions.</p>
     </section>
   );
+  const [trader, setTrader] = useState<string | null>(null);
   const byTask = new Map<string, { task: ApiTask; items: MapObjective[] }>();
   for (const o of p.objectives) {
     const g = byTask.get(o.task.id) ?? { task: o.task, items: [] };
@@ -985,22 +1027,16 @@ function QuestPanel(p: {
   const renderQuest = ({ task, items }: { task: ApiTask; items: MapObjective[] }) => {
     const shut = folded.has(task.id);
     const ticked = items.filter((o) => p.done.has(o.objective.id)).length;
+    const lead = items.find((o) => !p.done.has(o.objective.id)) ?? items[0]!;
     return (
-    <section key={task.id} className={`quest${shut ? ' shut' : ''}`}>
-      <h3 className="quest-head" style={{ '--p': `${(ticked / items.length) * 100}%` } as CSSProperties}>
+    <section key={task.id} className={`quest${shut ? ' shut' : ''}${task.id === p.next?.objective?.task.id ? ' sel' : ''}`}>
+      <h3 className="quest-head">
         <button className="q-toggle" aria-expanded={!shut} title={shut ? 'Show the objectives' : 'Fold this quest'} onClick={() => fold([task.id], !shut)}>
-          {task.trader.imageLink && <img className="trader" src={task.trader.imageLink} alt="" decoding="async" onError={(e) => (e.currentTarget.style.display = 'none')} />}
+          <span className="q-ic" title={MARKER_LABEL[lead.kind]} dangerouslySetInnerHTML={{ __html: glyph(lead.kind, 19) }} />
           <span className="q-title">
             {task.name} <KappaBadge task={task} />
             <small>{task.trader.name}</small>
           </span>
-          {shut && (
-            <span className="q-kinds">
-              {[...new Set(items.filter((o) => !p.done.has(o.objective.id)).map((o) => o.kind))].slice(0, 4).map((k) => (
-                <span key={k} title={MARKER_LABEL[k]} style={{ color: p.colors[k] }} dangerouslySetInnerHTML={{ __html: glyph(k, 13) }} />
-              ))}
-            </span>
-          )}
           <span className="q-prog" title="Objectives ticked on this map">
             {ticked}/{items.length}
           </span>
@@ -1020,7 +1056,7 @@ function QuestPanel(p: {
         return (
           <label key={o.objective.id} className={`obj${p.done.has(o.objective.id) ? ' done' : ''}`}>
             <input type="checkbox" checked={p.done.has(o.objective.id)} onChange={() => p.onToggle(o.objective.id)} />
-            <span className="obj-ic" title={MARKER_LABEL[o.kind]} style={{ color: p.colors[o.kind] }} dangerouslySetInnerHTML={{ __html: glyph(o.kind, 14) }} />
+            <span className="obj-ic" title={MARKER_LABEL[o.kind]} dangerouslySetInnerHTML={{ __html: glyph(o.kind, 14) }} />
             <span className="obj-text" title={o.objective.description}>
               {killCount(o.objective) !== null && (
                 <span className="obj-kills" title={`${killCount(o.objective)} kills needed`}>
@@ -1055,7 +1091,10 @@ function QuestPanel(p: {
     </section>
     );
   };
-  const groups = byRoute([...byTask.values()], p.stops);
+  const everyone = byRoute([...byTask.values()], p.stops);
+  // A trader without quests on this map can't stay picked.
+  const picked = everyone.some((g) => g.task.trader.name === trader) ? trader : null;
+  const groups = picked ? everyone.filter((g) => g.task.trader.name === picked) : everyone;
   const allFolded = groups.every((g) => folded.has(g.task.id));
   // Nothing on this map in particular: these count wherever you raid.
   const anywhere = groups.filter((g) => g.items.every((o) => o.anyMap));
@@ -1064,6 +1103,7 @@ function QuestPanel(p: {
   const transit = here.filter((g) => isTransitTask(g.task));
   return (
     <div className="list">
+      {new Set(everyone.map((g) => g.task.trader.name)).size > 1 && <TraderStrip groups={everyone} done={p.done} value={picked} onChange={setTrader} />}
       {nextCard}
       {groups.length > 1 && (
         <div className="q-bar">
@@ -1074,7 +1114,7 @@ function QuestPanel(p: {
         </div>
       )}
       {regular.map(renderQuest)}
-      {regular.length === 0 && <div className="empty">No {transit.length > 0 ? 'other ' : ''}tracked quests for {p.mapName} itself.</div>}
+      {regular.length === 0 && !picked && <div className="empty">No {transit.length > 0 ? 'other ' : ''}tracked quests for {p.mapName} itself.</div>}
       {transit.length > 0 && (
         <div className="transit-quests">
           <h4 className="quest-head">
