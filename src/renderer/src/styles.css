@@ -1307,3 +1307,17 @@ input[type='range'] { accent-color: #a8a699; }
   .compact .views button:last-child { padding-right: 10px; }
   .status .ly-btn { padding: 0 8px; }
 }
+
+/* Item icons come with the game's own frame and background: no second one around them.
+   Slots without a picture (a glyph or a name) keep theirs. */
+.slot:has(> img), .next-card .slot.l:has(> img) { padding: 0; border: 0; background: none; box-shadow: none; }
+.slot > img, .keep-slot > img { width: 100%; height: 100%; }
+.next-card .slot.l:has(> img), .overlay .next-card .slot.l:has(> img) { width: auto; aspect-ratio: 1; }
+.next-card .slot.l > img { width: 100%; height: 100%; }
+.bring img, .bring-icons img { padding: 0; border: 0; border-radius: 0; background: none; }
+.keep-slot:has(> img):hover { background: none; filter: brightness(1.2); }
+.keep-slot.sel:has(> img) { box-shadow: 0 0 0 2px var(--accent); }
+.mk-item:has(> img) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.mk-item img { width: 20px; height: 20px; } /* px: Leaflet sets width: auto on images in markers */
+.poi-item { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.poi-item img { width: 28px; height: 28px; }
