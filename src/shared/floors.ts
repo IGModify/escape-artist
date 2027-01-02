@@ -18,6 +18,8 @@ export interface MapLayerConfig {
   tilePath?: string;
   show?: boolean;
   extents?: FloorExtent[];
+  /** Place in the floor list, when the name and height don't give it (our own maps). */
+  level?: number;
 }
 
 export interface Floor {
@@ -101,7 +103,7 @@ export function floorsFor(d: MapDisplay): Floor[] {
     show: !!l.show,
     extents: l.extents!,
     order: i,
-    level: levelOf(l.name, l.extents!, ground, i),
+    level: l.level ?? levelOf(l.name, l.extents!, ground, i),
   }));
   return [base, ...floors].sort((a, b) => a.level - b.level);
 }

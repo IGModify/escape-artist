@@ -24,10 +24,9 @@ import {
 } from '@shared/questLogic';
 import { mapExtracts, mapPois, type MapPoi } from '@shared/mapPois';
 import { mapBring, type BringSection } from '@shared/mapBring';
-import { GRID_M, gridSvg, isGrid, planFor } from '@shared/gridMaps';
+import { isOwn } from '@shared/ownMaps';
 import { byRoute, questsLeft, screenBearing, shortObjective } from '@shared/questView';
 import { extractInfo, extractNeeds, type ExtractInfo } from '@shared/extractInfo';
-import { PlanView } from './PlanView';
 import { toneMap } from '@shared/mapTone';
 import { keepList, upcomingTasks, type KeepItem } from '@shared/keep';
 import { defaultFloor, floorChip, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
@@ -199,26 +198,15 @@ export function App() {
   const map = maps.find((m) => m.id === mapId) ?? null;
   const display = useMemo(() => (data && map ? displayFor(data.display, map) : null), [data, map]);
 
-  // A map without a drawing opens on its in-game floor plan; the grid with your position is one click away.
-  const plan = display ? planFor(display) : null;
-  const [planOn, setPlanOn] = useState<boolean>(() => load('floorPlan', true));
-  const [planFailed, setPlanFailed] = useState(false);
-  const showPlan = !!plan && planOn && !planFailed;
-  const choosePlan = (on: boolean) => {
-    setPlanOn(on);
-    setPlanFailed(false);
-    setPickingStart(false);
-    save('floorPlan', on);
-  };
-
   useEffect(() => {
     setSvgText(null);
     setSvgError(null);
     if (!display?.svgPath) return;
-    if (isGrid(display)) return setSvgText(gridSvg(display));
     let alive = true;
-    api.getSvg(display.svgPath).then(
-      (t) => alive && setSvgText(toneMap(t)),
+    // Our own drawing is already in the app's colours.
+    const drawing = isOwn(display) ? import('./maps/end-of-the-line.svg?raw').then((m) => m.default) : api.getSvg(display.svgPath).then(toneMap);
+    drawing.then(
+      (t) => alive && setSvgText(t),
       (e: Error) => alive && setSvgError(e.message),
     );
     return () => {
@@ -409,13 +397,11 @@ export function App() {
     layers.push({ label: 'Explosive charges', icon: IC_CHARGE, on: showCharges, set: setShowCharges, title: 'Where SZ-1 charges spawn (they blow the metal gate)' });
 
   const questCount = map ? (questsOn.get(map.id) ?? 0) : 0;
-  const gridNote = !display || !isGrid(display) || showPlan ? null
-    : `${planFailed ? "The floor plan couldn't be loaded" : 'No drawing of this map yet'} · grid squares are ${GRID_M} m`;
   const mapPanel = (
     <div className="map-panel">
       {display ? (
         <>
-          {showPlan ? <PlanView plan={plan} onError={() => setPlanFailed(true)} /> : <MapView
+          <MapView
             display={display}
             svgText={svgText}
             objectives={showMarkers && showQuests ? objectives : NO_OBJECTIVES}
@@ -438,28 +424,17 @@ export function App() {
             pickingStart={pickingStart}
             onPickStart={onPickStart}
             onToggleDone={toggleDone}
-          />}
-          {!overlay && map && !showPlan && (
+          />
+          {!overlay && map && (
             <div className="map-title">
               <b>{map.name}</b>
               <RouteSummary quests={questCount} route={here ? route : null} spawn={spawn} routeStart={routeStart} floors={floors} />
-              {gridNote && <span>{gridNote}</span>}
+              {display.credit && <span>{display.credit}</span>}
             </div>
           )}
           <div className="map-hud">
-            {plan && (
-              <div className="seg plan-seg" role="group" aria-label="Map view">
-                <button className={showPlan ? 'on' : ''} aria-pressed={showPlan} title="The in-game floor plan, without markers" onClick={() => choosePlan(true)}>
-                  Floor plan
-                </button>
-                <button className={showPlan ? '' : 'on'} aria-pressed={!showPlan} title="Your position, spawns and extracts on a grid" onClick={() => choosePlan(false)}>
-                  Grid
-                </button>
-              </div>
-            )}
-            {showPlan && <div className="plan-note">No markers here. Grid shows your position.</div>}
-            {!overlay && !showPlan && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
-            {!showPlan && <div className="hud-right">
+            {!overlay && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
+            <div className="hud-right">
             <div className="hud-buttons hud-group">
               <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
               <button
@@ -486,9 +461,9 @@ export function App() {
               <button className="hud-ic" onClick={turnMap} title="Rotate the map 90° clockwise" aria-label="Rotate map" dangerouslySetInnerHTML={{ __html: IC_ROTATE }} />
             )}
             </div>
-            </div>}
+            </div>
           </div>
-          {overlay && gridNote && <div className="map-note">{gridNote}</div>}
+          {overlay && display.credit && <div className="map-note">{display.credit}</div>}
           {svgError && <div className="map-msg">Map image failed to load: {svgError}</div>}
         </>
       ) : (

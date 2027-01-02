@@ -1,4 +1,4 @@
-import { gridDisplay } from './gridMaps';
+import { ownDisplay } from './ownMaps';
 import type { ApiItem, ApiMap, ApiObjective, ApiTask, MapDisplay, MapDisplayGroup } from './tarkovTypes';
 import type { QuestEvent, Vec3 } from './types';
 
@@ -350,7 +350,7 @@ const DISPLAY_ALIASES: Record<string, string> = {
 export function displayFor(groups: MapDisplayGroup[], map: ApiMap): MapDisplay | null {
   const name = map.normalizedName;
   const group = groups.find((g) => g.normalizedName === name) ?? groups.find((g) => g.normalizedName === DISPLAY_ALIASES[name]);
-  return group?.maps.find((m) => m.projection === 'interactive' && (m.svgPath || m.tilePath)) ?? gridDisplay(name);
+  return group?.maps.find((m) => m.projection === 'interactive' && (m.svgPath || m.tilePath)) ?? ownDisplay(name);
 }
 
 /** Map EFT's internal location id (e.g. "bigmap") to the API map. Case-insensitive. */
