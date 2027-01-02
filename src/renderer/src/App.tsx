@@ -12,6 +12,7 @@ import {
   mapByNameId,
   mapForPosition,
   nearestSpawn,
+  anyMapObjectives,
   objectivesForMap,
   objectiveItem,
   blackDivisionZones,
@@ -238,7 +239,7 @@ export function App() {
   // Quests the user chose not to track: still active in the game, just not shown anywhere.
   const hidden = useMemo(() => new Set(main?.settings.hiddenQuests ?? []), [main?.settings.hiddenQuests]);
   const tracked = useMemo(() => active.filter((t) => !hidden.has(t.id)), [active, hidden]);
-  const objectives = useMemo(() => (map ? objectivesForMap(tracked, map.id) : []), [tracked, map]);
+  const objectives = useMemo(() => (map ? [...objectivesForMap(tracked, map.id), ...anyMapObjectives(tracked, map)] : []), [tracked, map]);
   const storyDone = useMemo(
     () => new Set(main?.settings.storyDone?.[main.gameMode.viewing] ?? []),
     [main?.settings.storyDone, main?.gameMode.viewing],
@@ -252,10 +253,11 @@ export function App() {
     [showStory, story, map, storyDone, storyStarted],
   );
   const hiddenHere = useMemo(
-    () => (map ? active.filter((t) => hidden.has(t.id) && objectivesForMap([t], map.id).length > 0) : []),
+    () => (map ? active.filter((t) => hidden.has(t.id) && objectivesForMap([t], map.id).length + anyMapObjectives([t], map).length > 0) : []),
     [active, hidden, map],
   );
-  // Quests with something left on each map, for the map picker and the headings.
+  // Quests with something left on each map, for the map picker and the headings. Ones that can be
+  // done on any map aren't counted: they'd add the same number everywhere.
   const questsOn = useMemo(() => new Map(maps.map((m) => [m.id, questsLeft(objectivesForMap(tracked, m.id), done)])), [maps, tracked, done]);
   const required = useMemo(() => objectives.filter((o) => !o.objective.optional), [objectives]);
   const colors = useMemo(() => colorsFrom(main?.settings.markerColors), [main?.settings.markerColors]);
@@ -456,7 +458,7 @@ export function App() {
               </div>
             )}
             {showPlan && <div className="plan-note">No markers here. Grid shows your position.</div>}
-            {!showPlan && !route && required.length > 0 && <div className="hud-text">{SHOT_HINT}</div>}
+            {!overlay && !showPlan && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
             {!showPlan && <div className="hud-right">
             <div className="hud-buttons hud-group">
               <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
@@ -1051,7 +1053,7 @@ function QuestPanel(p: {
               )}
               {shortObjective(o.objective.description, mapName)}
               {o.objective.optional && <em> (optional)</em>}
-              {o.locations.length === 0 && <em className="muted"> · no map position</em>}
+              {o.locations.length === 0 && <em className="muted"> · {!o.anyMap ? 'no map position' : /\b(Raiders|Rogues)$/.test(o.objective.description) ? 'any map they spawn on' : 'any map'}</em>}
               {(o.areas.length > 0 || o.spots.flat().length > 1) && (
                 <button
                   className={`obj-pin${p.pinned.has(o.objective.id) ? ' on' : ''}`}
@@ -1079,8 +1081,11 @@ function QuestPanel(p: {
   };
   const groups = byRoute([...byTask.values()], p.stops);
   const allFolded = groups.every((g) => folded.has(g.task.id));
-  const regular = groups.filter((g) => !isTransitTask(g.task));
-  const transit = groups.filter((g) => isTransitTask(g.task));
+  // Nothing on this map in particular: these count wherever you raid.
+  const anywhere = groups.filter((g) => g.items.every((o) => o.anyMap));
+  const here = groups.filter((g) => !anywhere.includes(g));
+  const regular = here.filter((g) => !isTransitTask(g.task));
+  const transit = here.filter((g) => isTransitTask(g.task));
   return (
     <div className="list">
       {nextCard}
@@ -1093,7 +1098,7 @@ function QuestPanel(p: {
         </div>
       )}
       {regular.map(renderQuest)}
-      {regular.length === 0 && <div className="empty">No other tracked quests on {p.mapName}.</div>}
+      {regular.length === 0 && <div className="empty">No {transit.length > 0 ? 'other ' : ''}tracked quests for {p.mapName} itself.</div>}
       {transit.length > 0 && (
         <div className="transit-quests">
           <h4 className="quest-head">
@@ -1106,6 +1111,14 @@ function QuestPanel(p: {
             </button>
           </h4>
           {transit.map(renderQuest)}
+        </div>
+      )}
+      {anywhere.length > 0 && (
+        <div className="transit-quests">
+          <h4 className="quest-head" title="Their objectives count on this map as well">
+            <span className="grow">On any map ({anywhere.length})</span>
+          </h4>
+          {anywhere.map(renderQuest)}
         </div>
       )}
       {storySection}

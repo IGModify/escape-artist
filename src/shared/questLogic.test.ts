@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { convertJsonFiles, type JsonFiles } from './jsonSource';
-import { activeTasks, blackDivisionZones, isRareMap, groupSpots, killAreas, killCount, mapForPosition, playableMaps, objectiveItem, objectiveLocations, questStates, bringList, displayFor, extractsFor, isTransitTask, markerKind, nearestSpawn, objectivesForMap, playerSpawns, spawnLabel } from './questLogic';
+import { activeTasks, anyMapObjectives, blackDivisionZones, isRareMap, groupSpots, killAreas, killCount, mapForPosition, playableMaps, objectiveItem, objectiveLocations, questStates, bringList, displayFor, extractsFor, isTransitTask, markerKind, nearestSpawn, objectivesForMap, playerSpawns, spawnLabel } from './questLogic';
 import type { ApiMap, ApiObjective, ApiTask } from './tarkovTypes';
 import { pos } from './testFixtures';
 
@@ -75,6 +75,30 @@ describe('objectivesForMap', () => {
 
   it('gives positions only from this map', () => {
     expect(objs.find((o) => o.objective.id === markerObj.id)!.locations).toEqual([{ x: 10, y: 0, z: 10 }]);
+  });
+});
+
+describe('anyMapObjectives', () => {
+  const on = (id: string, mobs: string[] = []) => ({ id, name: id, normalizedName: id, nameId: id, spawns: [], extracts: [], bosses: mobs.map((mob) => ({ mob, zones: [], size: 1 })) }) as ApiMap;
+  const ids = (t: ApiTask[], m: ApiMap) => anyMapObjectives(t, m).map((o) => o.objective.description);
+  const kill = (description: string, targetNames = ['AnyPmc']) => obj({ type: 'shoot', description, targetNames });
+  it('adds kills that count anywhere, but not Arena ones, map ones or hand-ins', () => {
+    const t = task('k', [kill('Eliminate PMC operatives'), kill('Eliminate enemies in Arena'), { ...kill('On Woods'), maps: [{ id: 'woods', normalizedName: 'woods' }] }, handIn, obj({ type: 'visit', description: 'Win a match' })]);
+    expect(ids([t], on('customs'))).toEqual(['Eliminate PMC operatives']);
+    expect(ids([task('m', [kill('Eliminate PMC operatives')], 'lab')], on('customs'))).toEqual([]);
+  });
+  it('puts Raiders and Rogues only where they spawn', () => {
+    const t = task('r', [kill('Raiders', ['PmcBot']), kill('Rogues', ['ExUsec'])]);
+    expect(ids([t], on('customs'))).toEqual([]);
+    expect(ids([t], on('reserve', ['PmcBot']))).toEqual(['Raiders']);
+    expect(ids([t], on('lighthouse', ['exUsecFree']))).toEqual(['Rogues']);
+  });
+  it('keeps "the location" to the maps of the quest\'s other objectives', () => {
+    const extract = obj({ type: 'extract', description: 'Survive and extract from the location' });
+    const t = task('e', [obj({ type: 'experience', maps: [{ id: 'woods', normalizedName: 'woods' }] }), extract]);
+    expect(ids([t], on('woods'))).toEqual(['Survive and extract from the location']);
+    expect(ids([t], on('factory'))).toEqual([]);
+    expect(ids([task('x', [extract])], on('factory'))).toHaveLength(1);
   });
 });
 

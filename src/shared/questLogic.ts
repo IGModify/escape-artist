@@ -188,6 +188,8 @@ export interface MapObjective {
   spots: Vec3[][];
   /** Kill zones: the areas on this map to get the kills in (empty for map-wide kills). */
   areas: KillArea[];
+  /** Not tied to a map ("Eliminate PMC operatives"): it can be done on this one too. */
+  anyMap?: boolean;
 }
 
 export interface KillArea {
@@ -252,6 +254,37 @@ export function objectivesForMap(tasks: ApiTask[], mapId: string): MapObjective[
   return out;
 }
 
+/** In-raid objectives the data can leave without a map because any will do. (Visits without one are Arena matches.) */
+const ANY_MAP_TYPES = new Set(['shoot', 'extract', 'experience']);
+/** Targets that only live on some maps: the spawn names they have in the map data. */
+const TARGET_MOBS: Record<string, string[]> = { pmcbot: ['pmcbot'], exusec: ['exusec', 'exusecfree'] };
+
+/**
+ * Objectives with no map in the data that can be done on `map`. Ones that lean on the quest's other
+ * objectives ("extract from the location") count only on those objectives' maps, Raider and Rogue
+ * kills only where they spawn, and Arena ones never.
+ */
+export function anyMapObjectives(tasks: ApiTask[], map: ApiMap): MapObjective[] {
+  const mobs = new Set((map.bosses ?? []).map((b) => b.mob.toLowerCase()));
+  const out: MapObjective[] = [];
+  for (const task of tasks) {
+    if (task.map) continue;
+    for (const o of task.objectives) {
+      if (!ANY_MAP_TYPES.has(o.type) || o.maps.length || o.zones?.length || o.possibleLocations?.length) continue;
+      if (/\barena\b/i.test(o.description)) continue;
+      if (/\bthe location$|\bother objectives\b/i.test(o.description)) {
+        const on = task.objectives.filter((x) => IN_RAID_TYPES.has(x.type)).flatMap((x) => x.maps.map((m) => m.id));
+        if (on.length && !on.includes(map.id)) continue;
+      }
+      const targets = o.targetNames ?? [];
+      const needs = targets.map((t) => TARGET_MOBS[t.toLowerCase()]);
+      if (targets.length && needs.every((n) => n && !n.some((m) => mobs.has(m)))) continue;
+      out.push({ task, objective: o, kind: markerKind(o), locations: [], spots: [], areas: [], anyMap: true });
+    }
+  }
+  return out;
+}
+
 // ---------- what to bring ----------
 
 export interface BringEntry {
@@ -263,6 +296,10 @@ export interface BringEntry {
   reason: string;
   kind: 'place' | 'key' | 'use' | 'weapon';
 }
+
+/** "M700 / DVL-10", or the first few when a whole class of weapons counts. */
+const weaponNames = (w: ApiItem[]) =>
+  w.slice(0, w.length > 5 ? 4 : 5).map((i) => i.shortName).join(' / ') + (w.length > 5 ? ` or ${w.length - 4} others` : '');
 
 export function bringList(objectives: MapObjective[]): BringEntry[] {
   const byKey = new Map<string, BringEntry>();
@@ -290,7 +327,7 @@ export function bringList(objectives: MapObjective[]): BringEntry[] {
       add({ key: `use:${o.useAny.map((i) => i.id).sort().join('|')}`, label: o.useAny.map((i) => i.shortName).join(' / '), items: o.useAny, count: 1, reason: why, kind: 'use' });
     }
     if (o.type === 'shoot' && o.usingWeapon?.length) {
-      add({ key: `weapon:${o.usingWeapon.map((i) => i.id).sort().join('|')}`, label: o.usingWeapon.map((i) => i.shortName).join(' / '), items: o.usingWeapon, count: 1, reason: why, kind: 'weapon' });
+      add({ key: `weapon:${o.usingWeapon.map((i) => i.id).sort().join('|')}`, label: weaponNames(o.usingWeapon), items: o.usingWeapon, count: 1, reason: why, kind: 'weapon' });
     }
     for (const alternatives of o.requiredKeys ?? []) {
       const keys = alternatives.filter((k): k is ApiItem => !!k);
