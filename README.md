@@ -1,69 +1,152 @@
-# Escape Artist
+<p align="center">
+  <img src="build/icon.png" width="112" alt="">
+</p>
 
-A desktop companion for Escape from Tarkov. Pick a map, or let the game pick it when you load into a raid. It shows:
+<h1 align="center">Escape Artist</h1>
 
-- your **active quests** on that map, with each objective as a typed marker: marker, camera (CCTV), jammer, plant, visit, pick up, kill zone, use item, extract
-- a **Bring** list: items to place, keys (with alternatives), items to use, required weapons
-- **PMC spawn points** for the map (toggle with **Spawns**), with the one you spawned at highlighted
-- the **shortest route** from your spawn through every remaining objective, optionally ending at the nearest extract
+<p align="center">
+  A free desktop companion for Escape from Tarkov: your quests on the map, what to bring, and the shortest route from your spawn.
+</p>
 
-## Two modes
+<p align="center">
+  <b><a href="https://github.com/IGModify/escape-artist/releases/latest">Download for Windows</a></b>
+</p>
 
-| Mode | What it is |
-| --- | --- |
-| Overlay | Transparent, frameless and always on top. Drag it by the top bar. Click-through lets clicks pass to the game. Needs EFT in **Borderless** mode. |
-| Windowed | A normal app window with the map and quest list side by side. Good for a second monitor. |
+![The Map screen: Customs with quest markers and a route, and the quest list beside it](docs/map.png)
 
-Switch with the button in the top bar or **Ctrl+Alt+O**. The switch happens instantly, without a reload. Each mode remembers its own size and position.
+## What it does
 
-Hotkeys: **Ctrl+Alt+O** switches overlay ↔ window · **Ctrl+Alt+L** toggles click-through · **Ctrl+Alt+H** hides or shows the window. Change them in Settings → Hotkeys.
+- **Your active quests on every map**, read from the game's own log files. The app switches to your map when you load into a raid.
+- **The shortest route** from where you are, through every objective that's left, to the nearest extract.
+- **Your position**, from a screenshot: press your screenshot key and the map shows where you are, on which floor, and the next stop.
+- **What to bring** into this raid, and **what to keep** in your stash for your quests.
+- **Extracts** with what each one needs, **PMC spawns**, and a floor switcher on maps with several levels.
+- **Squad:** see where friends took their last screenshot, and which quests you share.
+- **Main story** steps for each map, if you want them.
 
-## How it knows things
-
-- **Quests:** it reads EFT's `Logs` folder (read-only), the same way TarkovMonitor does. On start it replays every log folder to rebuild which quests are started, finished or failed, then follows new lines live. Quests can be ticked on or off by hand under **Settings → My quests**.
-- **Map:** when the log shows a raid being matched, the app switches to that map.
-- **Spawn and route:** EFT puts your coordinates in screenshot filenames. **Press your screenshot key (PrtSc) once you spawn**, and the app highlights your spawn and plots the route. Press it again any time to re-route from where you are. If another map is picked, the app switches to the raid's map (the game log names it; screenshot names only have coordinates, which overlap between maps). The map then pulses on your position (no zoom; it pans only if you are off screen) (the overlay also switches to its Map tab), and a soft ring keeps your arrow easy to spot; if the position isn't on the map you're viewing, a notice says so. Once the position is read, the screenshot is deleted so the folder doesn't fill up (only screenshots whose name holds a position; turn it off in Settings).
-- **Ticking off:** click a marker or tick an objective in the list when you've done it, and the route recomputes.
-- **Game modes:** PvP, PvP Season and PvE each have their own quest progress. Each logged quest event is tagged with the session's mode, and the app shows the mode you're playing (or the one you pick in Settings). **Start fresh** hides a mode's older history after a wipe. If you've reached a quest, the quests before it in its chain are counted as done, which covers history older than your logs.
-- **Quest list:** click a quest's header to fold it (**Collapse all** folds every one); the app remembers which are folded. The map picker shows how many of your quests have something left on each map.
-- **Quests for any map:** quests whose objectives count anywhere ("Eliminate PMC operatives") are listed on every map under **On any map**; Raider and Rogue kills only where they spawn. Arena quests are left out.
-- **Squad (optional):** press **Squad** on the map to create a squad, and give the code to friends who use the app. Each time one of you takes a screenshot, the others see that spot on their map with a nickname, direction and age. It's the last screenshot, not live tracking. You also see which maps you all have quests on, and which quests you share; untick **Share my quests with the squad** to keep yours to yourself. Off until you create or join a squad; **Leave squad** stops it. Positions go through the free relay [ntfy.sh](https://ntfy.sh), encrypted with the squad code and not stored: the relay can't read them, but it sees your IP address. Anyone with the code can see your positions. ntfy.sh allows 250 messages a day per internet connection.
-- **Keep list:** **Bring → Keep** shows the items your active quests, and the quests right after them, want handed in, with how many and whether they must be found in raid. It comes from the quest data and your game log; click an item to see its quests and tick off what you've already handed in. Your stash and hideout aren't read.
-- **Extract conditions:** an extract marked **!** needs something (a key, a note, a flare, a paid car, a co-op partner) or isn't open every raid; hover it to see what. **?** means the wiki doesn't list its conditions. From the [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) (CC BY-SA), as of 28 December 2026.
-- **End of the Line:** tarkov.dev has no drawing of this map yet, so the app has its own, with a floor switcher. It is adapted from [re3mr's map](https://re3mr.com) ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), and so is [the adapted drawing](src/renderer/src/maps/end-of-the-line.svg)): traced, recoloured, and each floor placed in game coordinates so your position, spawns and extracts land where they are in the game. A drawing from tarkov.dev replaces it as soon as there is one.
-- **Look:** modelled on the game's own Tasks screen. Above your quests are the traders they come from: click one to see only theirs. The lettering is [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) ([SIL Open Font License](src/renderer/src/fonts/OFL.txt)), included in the app.
-- **Screens:** **Map** (what the app opens on: the map with your quests beside it), **Tasks** (laid out like the game's: traders, quest list, the open quest with the map zoomed to it), **Bring** and **Story**.
-- **Not tracking a quest:** the eye button on a quest hides it from the map, list, Bring list and route (e.g. *Is This a Reference?* and its 27 camera spots). Settings → My quests lists untracked quests so you can bring them back.
-- **Transit quests:** quests that need a transit between maps (e.g. *Use the transit from Woods to Reserve*) are listed in their own **Transit quests** section under the map's other quests. **Don't track these** hides them all at once; Settings → My quests → *Transit quests* lists every one.
-- **Map colors:** quest objectives are round badges (one color per type: marker, camera, jammer, plant/stash, pick up, visit, kill, use, extract, transit), extracts are solid squares, PMC spawns are small dots. Every color can be changed in **Settings → Map colors**.
-- **Floors (multi-level maps):** Labs, Factory, Customs, Reserve, Shoreline, Streets, Interchange and Ground Zero get a floor switcher on the map (top floor at the top: e.g. 2 / 1 / B on Labs). Each button shows how many objectives are left on that floor, and a dot marks your floor. Your screenshot switches to the floor you're on; **PageUp / PageDown** step through floors. The chosen floor is drawn over a faded ground floor. Nothing is ever hidden. Objectives on other floors are lighter, with ▲/▼ to show the way; clicking one jumps to its floor. Extracts stay at full strength, with ▲/▼ when on another floor. Spawns on other floors become rings. The quest list names the floor (e.g. *· 3rd Floor*), and the route summary lists the floors it passes through. Floor data comes from tarkov.dev's map config.
-- **Location photos:** hovering a quest marker shows that quest's guide photos for this map from the [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) (CC BY-SA), best match first ("The vehicle where the beacon is placed"). They're fetched only on the first hover of a quest (two small requests, ~5–30 KB per 320 px preview), then the list is kept on disk for a week; nothing is bundled or downloaded in the background. Turn off in Settings → Route.
-- **Kill zones:** kill objectives tied to a place (about 20, e.g. *Provide Viewership*: inside the industrial plant on Customs; *No Place for Renegades*: the command bunker on Reserve) show their area as a dashed outline while you hover the marker. Click the marker or the **Zone** button on the objective in the quest list to keep it shown. Map-wide kill objectives ("Eliminate Scavs on Customs") have no area to draw.
-- **Items with several spawns:** possible spawn spots of one quest item that are close together (e.g. the 6 spots for the package in *Secrets of Polikhim*) are one marker, and the route goes there once. Hovering it rings every spawn point on the map; clicking it (or **Spawns** on the objective in the quest list) keeps the rings until you click again. Tick it off in the quest list. Its hover shows all of the guide's photos for it.
-- **Stacks and items:** on the ground floor with the whole map in view, objectives that would overlap on screen (several quests in one building, or one spot on several floors) become one marker with a count in the corner. Zooming in or picking another floor shows every objective at its own spot. Hover to list them; click to zoom in until they separate, or pick one from a list when they share a spot. A small picture beside a marker shows the item the objective needs (marker, camera, jammer, item to stash or pick up, or the key to get in). Arrows along the route show its direction.
-- **Kappa:** quests needed for Collector (the Kappa container) have a purple **K** in lists and on their markers.
-- **Main story (optional):** The **Story** tab turns on a per-map checklist of story chapter steps from the [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com/wiki/Story_chapters) (CC BY-SA). The logs don't record story progress and there are no positions, so you tick steps yourself (saved per game mode). Ticking a step also ticks the earlier steps of that chapter (on its own path, for chapters that branch). Like side quests, each map shows only the step you're on in each chapter (plus optional steps alongside it, and each path's next step at a fork); the Story tab keeps the full list with your current step highlighted. Chapters that need something to start them (a note to read, a place to visit) show as **Not started** with a "How to start" guide on the maps where they start, with in-game photos from the wiki; press **I've started it** (or tick any step) and its steps appear. The Story tab lists each chapter's state: Not started / In progress / Done. Settings opens from the ⚙ button in the top bar. The wiki is only contacted while the option is on, at most once a day.
-- **Data:** tasks, zones, spawns and extracts come from [tarkov.dev](https://tarkov.dev), tried in this order:
-  1. `json.tarkov.dev`, the data files the tarkov.dev website itself loads. ETags mean nothing is downloaded unless the data changed.
-  2. The `api.tarkov.dev` GraphQL API, if the JSON files fail or change format. A broken download never overwrites the saved copy.
-  3. The last good copy saved on this PC.
-  4. The snapshot built into the installer (`npm run dist` refreshes it, including map images).
-
-  Data is checked once at startup. **Settings → Data → Check for updates** checks again on demand.
-
-The route uses straight-line distance plus a penalty for changing height, because the public data has no walls or paths. With up to 12 stops it is exactly optimal under that measure; with more it uses a strong heuristic.
-
-Nothing here reads game memory or injects into the game. It only reads log files and screenshot filenames.
+It never reads the game's memory or injects anything into the game. It only reads log files and screenshot filenames.
 
 ## Install
 
-**[Download the latest version](https://github.com/IGModify/escape-artist/releases/latest)**: get `Escape Artist_<version>_x64-setup.exe` (about 3 MB) and run it. It installs for the current user (no admin needed) and adds **Escape Artist** to the Desktop and the Start menu. To uninstall, use Windows Settings → Apps.
+1. [Download the latest version](https://github.com/IGModify/escape-artist/releases/latest): `Escape.Artist_<version>_x64-setup.exe`, about 4 MB.
+2. Run it. It installs for the current user (no admin needed) and adds **Escape Artist** to the Desktop and the Start menu.
 
-The installer isn't signed with a paid Windows certificate yet, so the first time Windows may say "Windows protected your PC": click **More info → Run anyway**.
+The installer isn't signed with a paid Windows certificate, so the first time Windows may say "Windows protected your PC": click **More info → Run anyway**.
 
-**Updates are automatic:** a few seconds after it starts, the app checks GitHub for a newer release and offers **Update now** (download, install, restart; settings and progress are kept). Settings → App has a **Check for app updates** button. Updates are signed, and the app only installs ones signed with this project's key.
+**Updates:** when it starts, the app checks GitHub for a newer release and offers **Update now**. Your settings and progress are kept. Updates are signed, and the app only installs ones signed with this project's key. You can also check in Settings → App.
 
-It needs Microsoft's WebView2, which ships with Windows 10 and 11. If it's missing, the installer downloads it.
+It needs Microsoft's WebView2, which comes with Windows 10 and 11. If it's missing, the installer downloads it. To uninstall, use Windows Settings → Apps.
+
+## Start using it
+
+1. Open the app, then the game. Your quests appear on their own.
+2. Once you spawn, press your screenshot key (PrtSc). The app shows your position and draws the route. Press it again any time to update both.
+3. Click a marker, or tick an objective in the list, when you've done it. The route updates.
+
+If your quests don't appear, set the EFT logs folder in Settings → Game folders.
+
+## Window or overlay
+
+| Mode | What it is |
+| --- | --- |
+| Window | A normal app window with the map and your quests side by side. Good for a second monitor. |
+| Overlay | Transparent and always on top of the game. Drag it by the top strip. Needs EFT in **Borderless** mode. |
+
+Each mode remembers its own size and position.
+
+| Hotkey | What it does |
+| --- | --- |
+| **Ctrl+Alt+O** | Switches between window and overlay |
+| **Ctrl+Alt+L** | Click-through: clicks on the overlay go to the game |
+| **Ctrl+Alt+H** | Hides or shows the app |
+
+Change them in Settings → Hotkeys.
+
+<p align="center">
+  <img src="docs/overlay.png" width="330" alt="The overlay: a narrow window with the next stop, the map and the four screens">
+</p>
+
+## The screens
+
+![The Tasks screen: traders, the quest list, and the open quest with the map zoomed to it](docs/tasks.png)
+
+- **Map:** the map, with your quests, Bring list and story beside it. The app opens here.
+- **Tasks:** laid out like the game's. Click a trader for only their quests; open a quest to zoom the map to it.
+- **Bring:** **This raid** lists items to place or use, keys (with alternatives) and required weapons. **Keep** lists the items your active quests, and the ones right after them, want handed in.
+- **Story:** the main story, chapter by chapter.
+
+The map picker shows how many of your quests have something left on each map. **Squad**, **Layers** and the ⚙ **Settings** button are in the bottom bar.
+
+## Quests
+
+- **Where they come from:** the app reads EFT's `Logs` folder (read-only) and follows new lines as you play. If you've reached a quest, the ones before it in its chain count as done, which covers history older than your logs. Correct anything by hand in Settings → My quests.
+- **Game modes:** PvP, PvP Season and PvE each keep their own progress. **Start fresh** hides a mode's older history after a wipe. When you take a prestige, that mode's quests and story start over here too.
+- **Not tracking a quest:** the eye button on a quest hides it everywhere. Settings → My quests brings it back.
+- **On any map:** quests that count anywhere ("Eliminate PMC operatives") are listed on every map. Raider and Rogue kills are listed only where they spawn. Arena quests are left out.
+- **Transit quests** have their own section, and **Don't track these** hides them all at once.
+- **Kappa:** quests needed for Collector have a purple **K**.
+- **Keep list:** click an item to count how many you have, see its quests, and tick off what you've handed in. The app can't see your stash or hideout.
+
+## The map
+
+- **Layers** turns quests, the route, spawns and extracts on or off. Some maps have more, such as Black Division zones, keys and doors, or Toolsets.
+- **Markers:** quest objectives are round, one color per type; extracts are squares; PMC spawns are small dots. Change any color in Settings → Map colors. A small picture beside a marker is the item you need there.
+- **Several in one place:** objectives that would overlap become one marker with a count. Hover to list them, click to zoom in.
+- **Kill zones and item spawns:** hover a marker to see the area a kill has to happen in, or every spot an item can spawn. Click to keep it shown.
+- **Floors:** each floor button shows how many objectives are left there, and a dot marks your floor. Objectives on other floors are lighter, with ▲/▼ to show the way. **PageUp / PageDown** step through floors.
+- **Extracts:** **!** means it needs something (a key, a note, a flare, a paid car, a co-op partner) or isn't open every raid; hover it to see what. **?** means the wiki doesn't list its conditions.
+- **Photos:** hover a quest marker to see the wiki's guide photos for it. Turn them off in Settings → Route.
+
+The route uses straight lines plus a penalty for changing floors, because the public data has no walls or paths. Up to 12 stops it is the exact shortest under that measure; with more it is a close estimate.
+
+## Squad
+
+Press **Squad** to create one, and give the code to friends who use the app. Each time one of you takes a screenshot, the others see that spot with a nickname, direction and age. It's the last screenshot, not live tracking. Friends' screenshots never change your own quests or route.
+
+You also see which maps you all have quests on, and which quests you share. Untick **Share my quests with the squad** to keep yours to yourself.
+
+The squad is off until you create or join one, and **Leave squad** stops it. Anyone with the code can see your positions. The relay, [ntfy.sh](https://ntfy.sh), allows 250 messages a day per internet connection.
+
+## Main story
+
+The game's logs don't record story progress, so you tick the steps yourself, separately for each game mode. Each map shows only the step you're on in each chapter. Chapters that need something to start them show **Not started** with a short guide and photos; press **I've started it** and the steps appear.
+
+## Privacy
+
+No account, no ads, no analytics. Your quests, settings and progress stay on your PC.
+
+The app connects to:
+
+| Where | What for |
+| --- | --- |
+| [tarkov.dev](https://tarkov.dev) | Quest, map and item data, and item pictures |
+| [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) | Guide photos when you hover a quest, and story steps if the Story tab is on |
+| GitHub | App updates, and the map list |
+| [ntfy.sh](https://ntfy.sh) | Only while you're in a squad |
+
+Squad messages (nickname, map, last screenshot's position, and your quests if you share them) are encrypted with the squad code. ntfy.sh can't read them and is asked not to store them, but it sees your IP address, as any site does.
+
+Once the app has read a position from a screenshot, it deletes that screenshot so the folder doesn't fill up. Only screenshots with a position in their name are deleted. You can turn this off in Settings.
+
+## Where the data comes from
+
+Quests, zones, spawns and extracts come from [tarkov.dev](https://tarkov.dev), checked once when the app starts:
+
+1. `json.tarkov.dev`, the data files the tarkov.dev website itself loads. Nothing is downloaded unless the data changed.
+2. The `api.tarkov.dev` GraphQL API, if those files fail or change format.
+3. The last good copy saved on your PC.
+4. The copy built into the installer.
+
+Settings → Data → **Check for updates** checks again.
+
+## Credits
+
+- Data and maps: [tarkov.dev](https://tarkov.dev).
+- Extract conditions (as of 28 December 2026), story steps and guide photos: [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com), CC BY-SA.
+- End of the Line: adapted from [re3mr's map](https://re3mr.com) ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), and so is [the adapted drawing](src/renderer/src/maps/end-of-the-line.svg)): traced, recolored, and each floor placed in game coordinates. A drawing from tarkov.dev replaces it as soon as there is one.
+- Lettering: [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) ([SIL Open Font License](src/renderer/src/fonts/OFL.txt)).
+
+Escape Artist is a fan project. It isn't made or endorsed by Battlestate Games. Escape from Tarkov and its artwork belong to them.
 
 ## How it's built
 
@@ -74,7 +157,7 @@ It needs Microsoft's WebView2, which ships with Windows 10 and 11. If it's missi
 To stay light while you play:
 - The UI renders without the GPU, so the graphics card is left to the game.
 - While the app isn't focused, WebView2 is asked to trim its memory. Clicking into the app restores normal mode.
-- There are no background timers. Data is checked once per start.
+- Outside a squad there are no background timers in the interface. Data is checked once per start.
 - Downloaded data is cut down to just the fields the app uses.
 
 ## Develop
@@ -94,5 +177,3 @@ node scripts/release.mjs 0.4.0   # sets the version everywhere, commits, tags an
 ```
 
 GitHub then builds, signs and publishes the release (`.github/workflows/release.yml`), and installed copies offer the update the next time they start. Releases are built on GitHub, not on a personal PC, so no local paths end up in the program. The signing key lives outside the project (`%USERPROFILE%\.tauri\escape-artist.key` and `.password`) and in the repository's secrets; keep a backup, because without it installed copies can't receive updates.
-
-If the EFT logs folder isn't found automatically (registry, Steam libraries, `C:\Battlestate Games\…`), set it under Settings.
