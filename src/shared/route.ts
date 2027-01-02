@@ -85,7 +85,10 @@ function solveExact(start: Vec3, groups: RouteTarget[], ends: RouteEnd[]): Route
   const size = (full + 1) * n;
   const dp = new Float64Array(size).fill(Infinity);
   const parent = new Int32Array(size).fill(-1);
-  const cost = (i: number, j: number) => travelCost(nodes[i]!.point, nodes[j]!.point);
+  // Worked out once: the loop below asks for each of these thousands of times.
+  const bits = Int32Array.from(nodes, (v) => 1 << v.group);
+  const cost = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) cost[i * n + j] = travelCost(nodes[i]!.point, nodes[j]!.point);
 
   for (let i = 0; i < n; i++) {
     dp[(1 << nodes[i]!.group) * n + i] = travelCost(start, nodes[i]!.point);
@@ -93,12 +96,12 @@ function solveExact(start: Vec3, groups: RouteTarget[], ends: RouteEnd[]): Route
   for (let mask = 1; mask <= full; mask++) {
     for (let i = 0; i < n; i++) {
       const cur = dp[mask * n + i]!;
-      if (cur === Infinity || !(mask & (1 << nodes[i]!.group))) continue;
+      if (cur === Infinity) continue;
       for (let j = 0; j < n; j++) {
-        const bit = 1 << nodes[j]!.group;
+        const bit = bits[j]!;
         if (mask & bit) continue;
         const nextIdx = (mask | bit) * n + j;
-        const c = cur + cost(i, j);
+        const c = cur + cost[i * n + j]!;
         if (c < dp[nextIdx]!) {
           dp[nextIdx] = c;
           parent[nextIdx] = i;
