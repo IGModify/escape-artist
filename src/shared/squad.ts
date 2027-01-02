@@ -2,6 +2,7 @@
 // (ntfy.sh), so everything in them is encrypted with a key made from the squad code. The relay only
 // sees a random-looking topic name, the size of each message and who (IP) sends and listens.
 import { DISPLAY_ALIASES } from './questLogic';
+import { isPacked } from './squadQuests';
 import type { Vec3 } from './types';
 
 /** No 0/O, 1/I/L, U: easy to read out. */
@@ -66,14 +67,18 @@ export interface SquadMessage {
   shot?: SquadShot;
   /** How old the screenshot is, in ms (not a time: clocks differ between PCs). */
   age?: number;
+  /** The quests they have (see squadQuests.ts); missing when they don't share them. */
+  quests?: string;
 }
 
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 
 export async function seal(key: CryptoKey, m: SquadMessage): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  // Padded to one size, so the relay can't tell a hello from a position.
-  const data = new TextEncoder().encode(JSON.stringify(m).padEnd(320));
+  // Padded to one size, so the relay can't tell a hello from a position or how many quests you have.
+  const text = new TextEncoder().encode(JSON.stringify(m));
+  const data = new Uint8Array(Math.max(700, text.length)).fill(32);
+  data.set(text);
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data));
   const out = new Uint8Array(12 + sealed.length);
   out.set(iv);
@@ -107,6 +112,7 @@ export function readMessage(v: unknown): SquadMessage | null {
     out.shot = { map: s.map, position: { x: at.x, y: at.y, z: at.z }, yaw: s.yaw };
     out.age = m.age;
   }
+  if (isPacked(m.quests)) out.quests = m.quests;
   return out;
 }
 
@@ -117,6 +123,8 @@ export interface SquadMember {
   /** When we last heard from them, and when their screenshot was taken (our clock). */
   heard: number;
   shot: (SquadShot & { at: number }) | null;
+  /** Their packed quests; null when they don't share them. */
+  quests: string | null;
 }
 
 /** The squad after a message. Yours (they come back from the relay) and outdated ones change nothing. */
@@ -126,7 +134,7 @@ export function withMessage(members: SquadMember[], m: SquadMessage, me: string,
   if (old && m.seq <= old.seq) return members;
   if (m.kind === 'bye') return members.filter((x) => x.id !== m.id);
   if (!old && members.length >= MAX_MEMBERS) return members;
-  const next: SquadMember = { id: m.id, name: m.name, seq: m.seq, heard: now, shot: m.shot ? { ...m.shot, at: now - (m.age ?? 0) } : (old?.shot ?? null) };
+  const next: SquadMember = { id: m.id, name: m.name, seq: m.seq, heard: now, shot: m.shot ? { ...m.shot, at: now - (m.age ?? 0) } : (old?.shot ?? null), quests: m.quests ?? null };
   // Members keep their place, so they keep their colour.
   return old ? members.map((x) => (x === old ? next : x)) : [...members, next];
 }

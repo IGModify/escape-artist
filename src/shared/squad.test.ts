@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ago, cleanName, newCode, open, readCode, readMessage, samePlace, seal, squadKeys, stillHere, withMessage, type SquadMember, type SquadMessage } from './squad';
 
+import { packQuests } from './squadQuests';
+
 const A = '00000000000000aa';
 const B = '00000000000000bb';
 const shot = { map: 'customs', position: { x: 1.5, y: 2, z: -3 }, yaw: 90 };
@@ -29,7 +31,17 @@ describe('squad messages', () => {
     expect(await open(one.key, (text[20] === 'A' ? 'B' : 'A') + text.slice(1))).toBeNull();
     expect(await open(one.key, 'hello')).toBeNull();
   });
+  it('keeps one size that the sender accepts, even with the most quests and a long name', async () => {
+    const { key } = await squadKeys('K7QM-4TXD-9RWA');
+    const quests = packQuests(Array.from({ length: 100 }, (_, i) => `q${i}`));
+    const big = at(Date.now(), { name: '😀'.repeat(8), quests, shot: { map: 'x'.repeat(40), position: { x: -1234.567, y: -1234.567, z: -1234.567 }, yaw: -179.123456789 }, age: 2_699_999 });
+    const text = await seal(key, big);
+    expect(text.length).toBe((await seal(key, at(1))).length);
+    expect(text.length).toBeLessThanOrEqual(1000); // squad_send in src-tauri refuses longer ones
+    expect((await open(key, text))?.quests).toBe(quests);
+  });
   it('drops malformed messages and unsafe names', () => {
+    expect(readMessage({ ...at(1), quests: '<b>' })).toEqual(at(1));
     expect(readMessage({ ...at(1), id: 'x' })).toBeNull();
     expect(readMessage({ ...at(1), kind: 'run' })).toBeNull();
     expect(readMessage({ ...at(1), shot: { ...shot, position: { x: 'a', y: 0, z: 0 } } })?.shot).toBeUndefined();
@@ -48,6 +60,12 @@ describe('squad members', () => {
     list = join(list, { kind: 'hi', id: A, name: 'Mert', seq: 6 });
     expect(list[0]!.shot?.map).toBe('customs');
     expect(join(list, { kind: 'bye', id: A, name: 'Mert', seq: 7 })).toEqual([]);
+  });
+  it('shows quests only while they are shared', () => {
+    let list = join([], at(5, { quests: 'AAAA' }));
+    expect(list[0]!.quests).toBe('AAAA');
+    list = join(list, at(6));
+    expect(list[0]!.quests).toBeNull();
   });
   it('caps the squad and forgets people who went silent', () => {
     let list: SquadMember[] = [];

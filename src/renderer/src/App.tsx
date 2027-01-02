@@ -27,7 +27,8 @@ import { mapBring, type BringSection } from '@shared/mapBring';
 import { isOwn } from '@shared/ownMaps';
 import { byRoute, questsLeft, screenBearing, shortObjective } from '@shared/questView';
 import { extractInfo, extractNeeds, type ExtractInfo } from '@shared/extractInfo';
-import type { SquadMember } from '@shared/squad';
+import { SQUAD_COLORS, type SquadMember } from '@shared/squad';
+import { friendQuests, mapsTogether, packQuests, type FriendQuests } from '@shared/squadQuests';
 import { toneMap } from '@shared/mapTone';
 import { DEFAULT_HOTKEYS, hotkey, hotkeyLabel, readHotkey, type HotkeyAction } from '@shared/hotkeys';
 import { countFound, keepList, upcomingTasks, type KeepItem } from '@shared/keep';
@@ -39,7 +40,7 @@ import type { ApiMap, ApiTask, TarkovData } from '@shared/tarkovTypes';
 import { GAME_MODE_LABEL, type GameMode, type MainState, type Settings, type Vec3 } from '@shared/types';
 import { COLOR_GROUPS, colorsFrom, DEFAULT_COLORS, exfilGlyph, glyph, type ColorKey } from './icons';
 import { MapView } from './MapView';
-import { SquadMenu } from './SquadMenu';
+import { QuestCounts, SquadMenu } from './SquadMenu';
 import { useSquad } from './useSquad';
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from './updates';
 import type { Update } from '@tauri-apps/plugin-updater';
@@ -311,7 +312,21 @@ export function App() {
   const shot = main?.player ?? null;
   const shotKey = shot ? `${shot.file}|${shot.position.x}|${shot.position.y}|${shot.position.z}` : null;
   // Squad: friends get each new screenshot's position once, if it's known which map it's on.
-  const squad = useSquad(main?.settings.squad);
+  const myQuests = useMemo(
+    () => (data && questLog ? packQuests(tracked.filter((t) => t.objectives.some((o) => !o.optional && !done.has(o.id))).map((t) => t.id)) : null),
+    [data, questLog, tracked, done],
+  );
+  const squad = useSquad(main?.settings.squad, myQuests);
+  // Friends who share their quests, at most four (a full squad): for the counts next to yours. They
+  // never change your own quests, their order or the route.
+  const friends = useMemo(
+    () =>
+      squad.members.flatMap((m, i) =>
+        m.quests === null ? [] : [friendQuests({ name: m.name, color: SQUAD_COLORS[i % SQUAD_COLORS.length]!, quests: m.quests }, data?.tasks ?? [], maps)],
+      ).slice(0, 4),
+    [squad.members, data, maps],
+  );
+  const together = useMemo(() => mapsTogether(maps, questsOn, friends), [maps, questsOn, friends]);
   const shared = useRef<string | null>(null);
   // A new screenshot: show the map you're on. The game log names the raid's map; if the position
   // fits it and another map is picked, switch (the map view then centres on you and pulses).
@@ -445,7 +460,7 @@ export function App() {
             {!overlay && showRoute && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
             <div className="hud-right">
             <div className="hud-buttons hud-group">
-              <SquadMenu squad={squad} name={settings.squadName ?? ''} onName={(squadName) => set({ squadName })} mapName={(key) => maps.find((m) => m.normalizedName === key)?.name ?? key} />
+              <SquadMenu squad={squad} name={settings.squadName ?? ''} onName={(squadName) => set({ squadName })} mapName={(key) => maps.find((m) => m.normalizedName === key)?.name ?? key} friends={friends} together={together} onMap={setMapId} />
               <LayersMenu layers={layers} hidden={!showMarkers} onShowAll={() => setShowMarkers(true)} />
               {routeStart && (
                 <button className="hud-ic" onClick={() => void api.clearPlayer()} title="Clear your position" aria-label="Clear" dangerouslySetInnerHTML={{ __html: IC_CLEAR }} />
@@ -507,6 +522,7 @@ export function App() {
           pinned={pinned}
           onTogglePin={togglePin}
           mapKey={map?.normalizedName}
+          friends={friends}
         />
       ) : null}
       {tab === 'loadout' && <LoadoutPanel bring={bring} extra={bringExtra} keepNow={keepNow} keepNext={keepNext} onHandedIn={toggleDone} />}
@@ -566,7 +582,7 @@ export function App() {
         <span className="brand" title="Escape Artist" data-tauri-drag-region={overlay ? true : undefined}>
           {overlay ? 'EA' : 'Escape Artist'}
         </span>
-        <MapPicker maps={maps} value={mapId} onChange={setMapId} quests={questsOn} />
+        <MapPicker maps={maps} value={mapId} onChange={setMapId} quests={questsOn} friends={friends} />
         <span className="pill mode" title="Quests shown are for this game mode (change in Settings)">
           {GAME_MODE_LABEL[main.gameMode.viewing]}
         </span>
@@ -653,7 +669,7 @@ export function App() {
  * Each map says how many of your quests have something left there. Checkmark on the current map; rarely played maps (Terminal) under a divider. Keyboard: arrows,
  * Enter, Escape, and typing a letter jumps to the first map starting with it.
  */
-function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: string) => void; quests: Map<string, number> }) {
+function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: string) => void; quests: Map<string, number>; friends: FriendQuests[] }) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState(-1);
   const root = useRef<HTMLDivElement>(null);
@@ -722,7 +738,8 @@ function MapPicker(p: { maps: ApiMap[]; value: string | null; onChange: (id: str
                   <path d="M5 12.5l4.5 4.5L19 7.5" />
                 </svg>
                 <span className="mp-n">{m.name}</span>
-                {!!p.quests.get(m.id) && (
+                {p.friends.some((f) => f.on.get(m.id)) && <QuestCounts counts={[p.quests.get(m.id) ?? 0, ...p.friends.map((f) => f.on.get(m.id) ?? 0)]} friends={p.friends} />}
+                {!p.friends.some((f) => f.on.get(m.id)) && !!p.quests.get(m.id) && (
                   <span className="mp-q">
                     {p.quests.get(m.id)} quest{p.quests.get(m.id) === 1 ? '' : 's'}
                   </span>
@@ -970,6 +987,8 @@ function QuestPanel(p: {
   stops: { targetId: string }[];
   pinned: Set<string>;
   onTogglePin: (objectiveId: string) => void;
+  /** Squad friends who share their quests: named on the ones you both have. */
+  friends: FriendQuests[];
   /** tarkov.dev normalizedName of the map shown, for the story start photos. */
   mapKey?: string;
 }) {
@@ -1052,6 +1071,11 @@ function QuestPanel(p: {
           <span className="q-title">
             {task.name} <KappaBadge task={task} />
             <small>{task.trader.name}</small>
+            {p.friends.filter((f) => f.ids.has(task.id)).map((f, i) => (
+              <span key={i} className="q-with" style={{ '--c': f.color } as CSSProperties} title={`${f.name} has this quest too`}>
+                {f.name}
+              </span>
+            ))}
           </span>
           <span className="q-prog" title="Objectives ticked on this map">
             {ticked}/{items.length}

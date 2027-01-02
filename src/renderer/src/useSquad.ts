@@ -15,13 +15,22 @@ export interface Squad {
   /** Why the last position didn't go out, if it didn't. */
   problem: string | null;
   now: number;
+  /** Friends see your quests. */
+  sharing: boolean;
+  shareQuests: (on: boolean) => void;
   join: (code: string, name: string) => void;
   leave: () => void;
   share: (shot: SquadShot) => void;
 }
 
-/** Off until you create or join a squad; nothing is sent or received before that. */
-export function useSquad(saved: Settings['squad']): Squad {
+/** Changes settle first: accepting five quests at a trader is one message, not five. */
+const QUESTS_SETTLE = 8000;
+
+/**
+ * Off until you create or join a squad; nothing is sent or received before that.
+ * `quests`: yours, packed (see squadQuests.ts), or null while they aren't known.
+ */
+export function useSquad(saved: Settings['squad'], quests: string | null): Squad {
   const { code, name, id } = saved ?? {};
   // Settings are a new object after every change: only a different squad may reconnect.
   const joined = useMemo<Joined | null>(() => (code && name && id ? { code, name, id } : null), [code, name, id]);
@@ -32,6 +41,10 @@ export function useSquad(saved: Settings['squad']): Squad {
   const last = useRef<{ shot: SquadShot; at: number } | null>(null);
   const link = useRef<{ keys: SquadKeys; me: Joined } | null>(null);
   const seq = useRef(0);
+  const sharing = !!saved?.quests;
+  const mine = useRef<string | null>(null);
+  mine.current = sharing ? quests : null;
+  const sent = useRef<string | null>(null);
 
   const send = useCallback(async (kind: SquadMessage['kind'], to = link.current) => {
     if (!to) return;
@@ -39,6 +52,10 @@ export function useSquad(saved: Settings['squad']): Squad {
     const m: SquadMessage = { kind, id: to.me.id, name: to.me.name, seq: seq.current };
     const age = last.current ? Date.now() - last.current.at : Infinity;
     if (kind !== 'bye' && last.current && age < MARKER_MAX_AGE) Object.assign(m, { shot: last.current.shot, age });
+    if (kind !== 'bye') {
+      if (mine.current !== null) m.quests = mine.current;
+      sent.current = mine.current;
+    }
     try {
       await api.squadSend(to.keys.topic, await seal(to.keys.key, m));
       if (link.current === to) setProblem(null);
@@ -108,14 +125,22 @@ export function useSquad(saved: Settings['squad']): Squad {
     };
   }, [joined, send]);
 
+  // Quests changed, or sharing was turned on or off: tell friends, unless a message did already.
+  useEffect(() => {
+    if (!joined) return;
+    const t = setTimeout(() => mine.current !== sent.current && void send('at'), QUESTS_SETTLE);
+    return () => clearTimeout(t);
+  }, [joined, sharing, quests, send]);
+
   const join = useCallback((code: string, name: string) => {
     const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    void api.setSettings({ squad: { code, name, id }, squadName: name });
+    void api.setSettings({ squad: { code, name, id, quests: true }, squadName: name });
   }, []);
   const leave = useCallback(() => {
     void send('bye');
     void api.setSettings({ squad: null });
   }, [send]);
+  const shareQuests = useCallback((on: boolean) => saved && void api.setSettings({ squad: { ...saved, quests: on } }), [saved]);
   const share = useCallback(
     (shot: SquadShot) => {
       last.current = { shot, at: Date.now() };
@@ -123,5 +148,5 @@ export function useSquad(saved: Settings['squad']): Squad {
     },
     [send],
   );
-  return { joined, members, online, problem, now, join, leave, share };
+  return { joined, members, online, problem, now, sharing, join, leave, share, shareQuests };
 }

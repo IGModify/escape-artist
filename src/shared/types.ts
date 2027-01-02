@@ -77,7 +77,13 @@ export interface Settings {
   /** The nickname you use in squads, kept between squads. */
   squadName?: string;
   /** The squad you're in (id: random per squad), until you leave it. */
-  squad?: { code: string; name: string; id: string } | null;
+  squad?: {
+    code: string;
+    name: string;
+    id: string;
+    /** Friends see your quests. Missing in squads joined before this existed: not shared until you say so. */
+    quests?: boolean;
+  } | null;
   overlayBounds?: { x: number; y: number; width: number; height: number };
   windowedBounds?: { x: number; y: number; width: number; height: number };
 }
