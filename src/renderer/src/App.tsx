@@ -285,19 +285,20 @@ export function App() {
   );
 
   const routeStart: Vec3 | null = main?.player?.position ?? null;
+  // Route off in Layers: no route anywhere (next stop, distance and quest order come from it too).
   const route = useMemo(() => {
-    if (!routeStart || !settings) return null;
+    if (!showRoute || !routeStart || !settings) return null;
     const targets = required
       .filter((o) => !done.has(o.objective.id) && o.locations.length > 0)
       .map((o) => ({ id: o.objective.id, options: o.locations }));
     const ends = settings.routeToExtract ? extracts.map((e) => ({ id: e.id, point: e.position })) : [];
     return solveRoute(routeStart, targets, ends);
-  }, [routeStart, required, done, extracts, settings]);
+  }, [showRoute, routeStart, required, done, extracts, settings]);
   const spawn = map && routeStart && settings ? nearestSpawn(map, routeStart, settings.faction) : null;
   // Hiding extracts still keeps the one a visible route ends at, so the route never points at nothing.
   const shownExtracts = useMemo(
-    () => (showExtracts ? extracts : showRoute ? extracts.filter((e) => e.id === route?.end?.id) : NO_EXTRACTS),
-    [showExtracts, showRoute, extracts, route],
+    () => (showExtracts ? extracts : route ? extracts.filter((e) => e.id === route.end?.id) : NO_EXTRACTS),
+    [showExtracts, extracts, route],
   );
 
   // Multi-level maps (Labs, Factory, Reserve…): which floor is drawn. Starts on the map's default
@@ -391,7 +392,7 @@ export function App() {
   // Everything that can be drawn on this map, for the Layers menu.
   const layers: Layer[] = [
     { label: 'Quests', icon: IC_QUESTS, on: showQuests, set: setShowQuests, title: 'Quest objectives' },
-    { label: 'Route', icon: IC_ROUTE, on: showRoute, set: setShowRoute, title: 'The route from your last position' },
+    { label: 'Route', icon: IC_ROUTE, on: showRoute, set: setShowRoute, title: 'The route from your last position, with the next stop above your quests' },
     { label: 'Spawns', icon: IC_SPAWNS, on: showSpawns, set: setShowSpawns, title: 'Spawn points for your side' },
     { label: 'Extracts', icon: IC_EXTRACTS, on: showExtracts, set: setShowExtracts, title: 'Extracts (the one your route ends at stays visible)' },
   ];
@@ -416,7 +417,7 @@ export function App() {
             svgText={svgText}
             objectives={showMarkers && showQuests ? objectives : NO_OBJECTIVES}
             done={done}
-            route={showMarkers && showRoute ? route : null}
+            route={showMarkers ? route : null}
             routeStart={routeStart}
             player={main.player}
             friends={showMarkers ? squad.members : NO_FRIENDS}
@@ -446,7 +447,7 @@ export function App() {
             </div>
           )}
           <div className="map-hud">
-            {!overlay && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
+            {!overlay && showRoute && !route && required.some((o) => o.locations.length > 0) && <div className="hud-text">{SHOT_HINT}</div>}
             <div className="hud-right">
             <div className="hud-buttons hud-group">
               <SquadMenu squad={squad} mapName={(key) => maps.find((m) => m.normalizedName === key)?.name ?? key} />
