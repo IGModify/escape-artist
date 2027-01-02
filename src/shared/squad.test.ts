@@ -58,6 +58,7 @@ describe('squad members', () => {
   });
   it('treats map variants as one place and words ages', () => {
     expect(samePlace('night-factory', 'factory')).toBe(true);
+    expect(samePlace('the-lab-dark', 'the-lab')).toBe(true);
     expect(samePlace('woods', 'factory')).toBe(false);
     expect([20_000, 4 * 60_000, 2 * 3600_000].map(ago)).toEqual(['now', '4 min', '2 h']);
   });

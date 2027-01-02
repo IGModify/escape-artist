@@ -81,6 +81,7 @@ const INFO: Record<string, Record<string, ExtractInfo>> = {
     'Armored Train': always('Arrives with 20 to 15 minutes left and stays 7 minutes'),
     'Mountain Pass': always(CLIMB),
     'Passage by the Lake': always('Minefield map (Lighthouse)'),
+    'Road to Reserve V-Ex': sometimes(CAR),
     'Side Tunnel (Co-Op)': always(COOP),
   },
   'streets-of-tarkov': {
@@ -114,14 +115,15 @@ const INFO: Record<string, Record<string, ExtractInfo>> = {
 
 /** In the game data, but not in the wiki's tables. */
 const UNLISTED: Record<string, string[]> = {
-  factory: ['Gate 2'],
-  customs: ['Old Road Gate', 'RUAF Roadblock', 'Sniper Roadblock', 'Factory Shacks', 'Warehouse 4', 'Passage Between Rocks', 'UN Dorms V-Ex'],
-  woods: ['Village Ford', 'Abandoned UN Post', 'UN Bridge V-Ex'],
+  customs: ['Old Road Gate', 'RUAF Roadblock', 'Sniper Roadblock', 'Factory Shacks', 'Warehouse 4', 'Passage Between Rocks'],
+  woods: ['Abandoned UN Post'],
   lighthouse: ['Passage to Shoreline'],
-  shoreline: ['Rock Passage', 'Svetliy Dead End', 'CCP Temporary', 'Ruined House Fence', 'UN Road to North V-Ex', 'Cliff Descent'],
-  interchange: ['Power plant transformer', 'Exit to Railway', 'Emercom Checkpoint', 'Roadside Pipeline', 'UN Power Station V-Ex', 'Hole in the Fence'],
-  'streets-of-tarkov': ['Scav Checkpoint', 'UN Primorsky V-Ex', 'Basement Entrance'],
-  'ground-zero': ['Pinewood Basement (Co-Op)', 'UN Roadblock South', 'Scav Bunker', 'UN Police Cordon V-Ex', 'Meat Truck Hatch'],
+  shoreline: ['Rock Passage', 'Svetliy Dead End', 'CCP Temporary', 'Ruined House Fence'],
+  interchange: ['Power plant transformer', 'Emercom Checkpoint', 'Roadside Pipeline'],
+  'streets-of-tarkov': ['Scav Checkpoint', 'Basement Entrance'],
+  // The wiki only describes the normal Lab.
+  'the-lab-dark': ['Cargo Elevator', 'Hangar Gate', 'Main Elevator', 'Medical Block Elevator', 'Parking Gate', 'Sewage Conduit', 'Ventilation Shaft'],
+  'ground-zero': ['Pinewood Basement (Co-Op)', 'Scav Bunker', 'Meat Truck Hatch'],
 };
 const UNKNOWN: ExtractInfo = { need: null, chance: false, unknown: true };
 

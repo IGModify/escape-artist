@@ -10,7 +10,7 @@ describe('extractInfo', () => {
     expect(extractNeeds(extractInfo('customs', 'Dorms V-Ex', 'pmc')!)).toMatch(/^Paid car.* · Not every raid$/);
   });
   it("doesn't call an extract open when the wiki doesn't list it", () => {
-    expect(extractNeeds(extractInfo('customs', 'UN Dorms V-Ex', 'pmc')!)).toBe('Conditions unknown');
+    expect(extractNeeds(extractInfo('customs', 'Old Road Gate', 'pmc')!)).toBe('Conditions unknown');
   });
   it('knows an extract that only PMCs have to wait for', () => {
     expect(extractInfo('customs', 'Old Gas Station', 'pmc')?.chance).toBe(true);

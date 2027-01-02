@@ -345,6 +345,7 @@ export const DISPLAY_ALIASES: Record<string, string> = {
   'night-factory': 'factory',
   'ground-zero-21': 'ground-zero',
   'ground-zero-tutorial': 'ground-zero',
+  'the-lab-dark': 'the-lab',
 };
 
 export function displayFor(groups: MapDisplayGroup[], map: ApiMap): MapDisplay | null {
