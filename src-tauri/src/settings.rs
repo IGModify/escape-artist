@@ -23,7 +23,9 @@ pub fn defaults() -> Value {
         "showStory": false,
         "storyDone": {},
         "storyStarted": {},
-        "objectivesDone": {}
+        "objectivesDone": {},
+        "itemsFound": {},
+        "hotkeys": {}
     })
 }
 

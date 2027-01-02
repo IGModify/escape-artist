@@ -9,6 +9,7 @@ import { TarkovDataSource, type DataStorage } from '@shared/dataSource';
 import { LogStream, type LogChunk } from '@shared/logStream';
 import { StorySource } from '@shared/storySource';
 import { QuestImageSource, type GuideImage } from '@shared/questImages';
+import type { HotkeyAction } from '@shared/hotkeys';
 import { parseScreenshotName, reduceQuestLog, type ProfileReset } from '@shared/parsers';
 import { detectResets, modesToClear, withPrestiges } from '@shared/resets';
 import type { TarkovData } from '@shared/tarkovTypes';
@@ -134,6 +135,7 @@ async function clearProgress(resets: { time: string; mode: GameMode }[]) {
     progressClearedFor: { ...s.progressClearedFor, ...due },
     manualQuests: without(s.manualQuests),
     objectivesDone: without(s.objectivesDone),
+    itemsFound: without(s.itemsFound),
     storyDone: without(s.storyDone),
     storyStarted: without(s.storyStarted),
   });
@@ -271,6 +273,20 @@ export const api = {
     }
     await api.setSettings({ objectivesDone: { ...state.settings.objectivesDone, [mode]: [...set] } });
   },
+  /** How many of an objective's hand-in items you have, for the mode being shown. */
+  setItemsFound: async (objectiveId: string, found: number) => {
+    await ready;
+    const mode = state.gameMode.viewing;
+    const forMode = { ...state.settings.itemsFound?.[mode], [objectiveId]: found };
+    if (found <= 0) delete forMode[objectiveId];
+    await api.setSettings({ itemsFound: { ...state.settings.itemsFound, [mode]: forMode } });
+  },
+  /** Change a hotkey; rejects with "taken" when another program has it, "used" when it's already yours. */
+  setHotkey: (action: HotkeyAction, combo: string) => invoke('hotkey_set', { action, combo }),
+  /** Hotkeys do nothing while a new one is being pressed in Settings. */
+  pauseHotkeys: (paused: boolean) => invoke('hotkeys_pause', { paused }),
+  /** Hotkeys another program already had when they were registered. */
+  failedHotkeys: () => invoke<HotkeyAction[]>('hotkeys_failed'),
   /** Track or stop tracking one or more quests (applies to every game mode). */
   setQuestHidden: async (taskIds: string | string[], hide: boolean) => {
     await ready;
@@ -288,6 +304,7 @@ export const api = {
     await api.setSettings({
       questResetAt: { ...state.settings.questResetAt, [mode]: new Date().toISOString() },
       manualQuests: { ...state.settings.manualQuests, [mode]: {} },
+      itemsFound: { ...state.settings.itemsFound, [mode]: {} },
     });
   },
   undoFresh: async () => {

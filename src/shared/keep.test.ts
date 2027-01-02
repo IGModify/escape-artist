@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepList, upcomingTasks } from './keep';
+import { countFound, keepList, upcomingTasks } from './keep';
 import { questStates } from './questLogic';
 import type { ApiObjective, ApiTask } from './tarkovTypes';
 import type { QuestEvent } from './types';
@@ -30,6 +30,28 @@ describe('keepList', () => {
       give('4', ['z'], 1, true, { type: 'findItem' }),
     ]);
     expect(keepList([t], new Set()).map((e) => e.label)).toEqual(['Hand over 1']);
+  });
+});
+
+describe('countFound', () => {
+  const tasks = [task('a', [give('1', ['x'], 2)]), task('b', [give('2', ['x'], 3)])];
+  const press = (found: Record<string, number>, by: 1 | -1, done: string[] = []) => {
+    const c = countFound(keepList(tasks, new Set(done), found)[0]!, by);
+    return c && { ...found, [c.objectiveId]: c.found };
+  };
+  it('fills one quest after the other, and stops at what is wanted', () => {
+    let found: Record<string, number> = {};
+    for (let i = 0; i < 5; i++) found = press(found, 1)!;
+    expect(found).toEqual({ 1: 2, 2: 3 });
+    expect(press(found, 1)).toBeNull();
+    expect(press(found, -1)).toEqual({ 1: 2, 2: 2 });
+    expect(press({}, -1)).toBeNull();
+  });
+  it('forgets what was handed in', () => {
+    const found = { 1: 2, 2: 1 };
+    expect(keepList(tasks, new Set(), found)[0]).toMatchObject({ left: 5, have: 3 });
+    expect(keepList(tasks, new Set(['1']), found)[0]).toMatchObject({ left: 3, have: 1 });
+    expect(keepList([tasks[1]!], new Set(), found)[0]).toMatchObject({ left: 3, have: 1 });
   });
 });
 

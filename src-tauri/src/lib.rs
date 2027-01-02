@@ -16,7 +16,7 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, State, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 struct AppState {
     data_dir: PathBuf,
@@ -25,6 +25,8 @@ struct AppState {
     screenshot_watcher: Mutex<Option<notify::RecommendedWatcher>>,
     /// The folder being watched; screenshot_delete only touches files directly inside it.
     screenshot_dir: Mutex<Option<PathBuf>>,
+    /// Hotkeys another program already had.
+    hotkeys_failed: Mutex<Vec<&'static str>>,
 }
 
 const MAIN: &str = "main";
@@ -304,13 +306,79 @@ fn app_quit(app: AppHandle) {
 
 // ---------- hotkeys ----------
 
-fn hotkeys() -> [(Shortcut, &'static str); 3] {
-    let mods = Some(Modifiers::CONTROL | Modifiers::ALT);
-    [
-        (Shortcut::new(mods, Code::KeyO), "mode"),
-        (Shortcut::new(mods, Code::KeyL), "clickThrough"),
-        (Shortcut::new(mods, Code::KeyH), "visible"),
-    ]
+/// What each hotkey does, and its combination until you change it (settings.json "hotkeys").
+/// Same as DEFAULT_HOTKEYS in src/shared/hotkeys.ts.
+const HOTKEYS: [(&str, &str); 3] = [("mode", "Ctrl+Alt+KeyO"), ("clickThrough", "Ctrl+Alt+KeyL"), ("visible", "Ctrl+Alt+KeyH")];
+
+/// "Ctrl+Alt+KeyO" as a shortcut. It needs Ctrl or Alt, or must be an F key: a hotkey works
+/// everywhere, so a plain key would be taken away from the game.
+fn read_combo(combo: &str) -> Option<Shortcut> {
+    let s: Shortcut = combo.parse().ok()?;
+    let f_key = s.key.to_string().strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok());
+    (f_key || s.mods.intersects(Modifiers::CONTROL | Modifiers::ALT)).then_some(s)
+}
+
+/// The hotkeys in use; one that can't be read falls back to its default.
+fn hotkeys(settings: &Value) -> Vec<(Shortcut, &'static str)> {
+    HOTKEYS
+        .iter()
+        .filter_map(|(action, default)| {
+            let saved = settings["hotkeys"][*action].as_str().and_then(read_combo);
+            Some((saved.or_else(|| read_combo(default))?, *action))
+        })
+        .collect()
+}
+
+/// Registers the hotkeys in use and remembers which ones another program already has
+/// (the buttons in the UI still work).
+fn register_hotkeys(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let wanted = hotkeys(&state.settings.lock().unwrap().value);
+    let keys = app.global_shortcut();
+    let _ = keys.unregister_all();
+    let failed = wanted.into_iter().filter(|(s, _)| keys.register(*s).is_err()).map(|(_, action)| action).collect();
+    *state.hotkeys_failed.lock().unwrap() = failed;
+}
+
+/// Changes one hotkey. "used": another of yours has it; "taken": another program has it.
+#[tauri::command]
+fn hotkey_set(app: AppHandle, state: State<AppState>, action: String, combo: String) -> Result<(), String> {
+    let new = read_combo(&combo).ok_or("invalid")?;
+    let old = state.settings.lock().unwrap().value.clone();
+    let current = hotkeys(&old);
+    if !current.iter().any(|(_, a)| *a == action) {
+        return Err("invalid".into());
+    }
+    if current.iter().any(|(s, a)| *a != action && *s == new) {
+        return Err("used".into());
+    }
+    let before = old["hotkeys"].as_object().cloned().unwrap_or_default();
+    let mut after = before.clone();
+    after.insert(action.clone(), combo.into());
+    state.settings.lock().unwrap().patch(serde_json::json!({ "hotkeys": after }));
+    register_hotkeys(&app);
+    if state.hotkeys_failed.lock().unwrap().contains(&action.as_str()) {
+        state.settings.lock().unwrap().patch(serde_json::json!({ "hotkeys": before }));
+        register_hotkeys(&app);
+        return Err("taken".into());
+    }
+    change_settings(&app, serde_json::json!({ "hotkeys": after })); // saves and tells the UI
+    Ok(())
+}
+
+/// Off while you press a new combination in Settings, so the old ones don't fire.
+#[tauri::command]
+fn hotkeys_pause(app: AppHandle, paused: bool) {
+    if paused {
+        let _ = app.global_shortcut().unregister_all();
+    } else {
+        register_hotkeys(&app);
+    }
+}
+
+#[tauri::command]
+fn hotkeys_failed(state: State<AppState>) -> Vec<&'static str> {
+    state.hotkeys_failed.lock().unwrap().clone()
 }
 
 fn on_hotkey(app: &AppHandle, action: &str) {
@@ -361,7 +429,8 @@ pub fn run() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    if let Some((_, action)) = hotkeys().into_iter().find(|(s, _)| s == shortcut) {
+                    let wanted = hotkeys(&app.state::<AppState>().settings.lock().unwrap().value);
+                    if let Some((_, action)) = wanted.into_iter().find(|(s, _)| s == shortcut) {
                         on_hotkey(app, action);
                     }
                 })
@@ -399,11 +468,9 @@ pub fn run() {
                 log_generation: Arc::new(AtomicU64::new(0)),
                 screenshot_watcher: Mutex::new(None),
                 screenshot_dir: Mutex::new(None),
+                hotkeys_failed: Mutex::new(Vec::new()),
             });
-            for (shortcut, _) in hotkeys() {
-                // Another app may own the combo; the buttons in the UI still work.
-                let _ = app.global_shortcut().register(shortcut);
-            }
+            register_hotkeys(app.handle());
             Ok(())
         })
         .on_window_event(|win, event| {
@@ -426,6 +493,9 @@ pub fn run() {
             screenshots_watch,
             screenshot_delete,
             squad_send,
+            hotkey_set,
+            hotkeys_pause,
+            hotkeys_failed,
             window_minimize,
             app_quit
         ])
@@ -443,7 +513,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{screenshot_path, squad_topic_ok};
+    use super::{hotkeys, read_combo, screenshot_path, squad_topic_ok, HOTKEYS};
     use std::path::Path;
 
     #[test]
@@ -452,6 +522,25 @@ mod tests {
         for bad in ["", "ea", "ea0123456789abcdef0123456789abcde/", "ea0123456789ABCDEF0123456789abcdef", "xx0123456789abcdef0123456789abcdef", "ea0123456789abcdef0123456789abcdef0"] {
             assert!(!squad_topic_ok(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn hotkeys_never_take_a_plain_key_from_the_game() {
+        for ok in ["Ctrl+Alt+KeyO", "Alt+Digit1", "Ctrl+Shift+Numpad5", "F7", "Shift+F12", "Alt+Backquote", "Ctrl+BracketLeft", "Ctrl+ArrowUp"] {
+            assert!(read_combo(ok).is_some(), "{ok}");
+        }
+        for bad in ["KeyW", "Shift+KeyW", "Tab", "", "Ctrl+", "Ctrl+Nope"] {
+            assert!(read_combo(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_broken_saved_hotkey_falls_back_to_the_default() {
+        let used = hotkeys(&serde_json::json!({ "hotkeys": { "mode": "F7", "visible": "KeyW" } }));
+        assert_eq!(used.iter().map(|(_, a)| *a).collect::<Vec<_>>(), ["mode", "clickThrough", "visible"]);
+        assert_eq!(used[0].0, read_combo("F7").unwrap());
+        assert_eq!(used[2].0, read_combo(HOTKEYS[2].1).unwrap());
+        assert_eq!(hotkeys(&serde_json::json!({})).len(), 3);
     }
 
     /// Reaches the real relay: cargo test -- --ignored squad_relay

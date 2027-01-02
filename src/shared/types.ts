@@ -1,3 +1,5 @@
+import type { HotkeyAction } from './hotkeys';
+
 // Game-world position as used by tarkov.dev and EFT screenshots (y is height).
 export interface Vec3 {
   x: number;
@@ -58,6 +60,10 @@ export interface Settings {
   storyStarted?: Partial<Record<GameMode, string[]>>;
   /** Per mode: objective ids you ticked (the game logs only record whole quests, not objectives). */
   objectivesDone?: Partial<Record<GameMode, string[]>>;
+  /** Per mode: how many of an objective's hand-in items you said you have (objective id -> count). */
+  itemsFound?: Partial<Record<GameMode, Record<string, number>>>;
+  /** Hotkeys you changed (see hotkeys.ts); the others are the defaults. */
+  hotkeys?: Partial<Record<HotkeyAction, string>>;
   /** Show the main story chapters (from the wiki) as a checklist. Off: the wiki isn't contacted. */
   showStory: boolean;
   /** Per mode: story step ids ticked off (story progress is separate per profile). */

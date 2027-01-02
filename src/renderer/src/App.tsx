@@ -29,7 +29,8 @@ import { byRoute, questsLeft, screenBearing, shortObjective } from '@shared/ques
 import { extractInfo, extractNeeds, type ExtractInfo } from '@shared/extractInfo';
 import type { SquadMember } from '@shared/squad';
 import { toneMap } from '@shared/mapTone';
-import { keepList, upcomingTasks, type KeepItem } from '@shared/keep';
+import { DEFAULT_HOTKEYS, hotkey, hotkeyLabel, readHotkey, type HotkeyAction } from '@shared/hotkeys';
+import { countFound, keepList, upcomingTasks, type KeepItem } from '@shared/keep';
 import { defaultFloor, floorChip, floorOf, floorSequence, floorsFor, type Floor } from '@shared/floors';
 import { imagesForObjective, type GuideImage } from '@shared/questImages';
 import { solveRoute } from '@shared/route';
@@ -253,11 +254,12 @@ export function App() {
   const colors = useMemo(() => colorsFrom(main?.settings.markerColors), [main?.settings.markerColors]);
   const bring = useMemo(() => bringList(objectives), [objectives]);
   // Items to hold on to, for tracked quests and the ones right after your active quests.
-  const keepNow = useMemo(() => keepList(tracked, done), [tracked, done]);
+  const found = main?.settings.itemsFound?.[main.gameMode.viewing];
+  const keepNow = useMemo(() => keepList(tracked, done, found), [tracked, done, found]);
   const keepNext = useMemo(() => {
     if (!questLog || !manual) return NO_KEEP;
-    return keepList(upcomingTasks(tasks, questStates(tasks, questLog, manual), questLog).filter((t) => !hidden.has(t.id)), done);
-  }, [tasks, questLog, manual, hidden, done]);
+    return keepList(upcomingTasks(tasks, questStates(tasks, questLog, manual), questLog).filter((t) => !hidden.has(t.id)), done, found);
+  }, [tasks, questLog, manual, hidden, done, found]);
   const bringExtra = useMemo(() => (map ? mapBring(map.normalizedName) : NO_BRING), [map]);
   const extracts = useMemo(
     () =>
@@ -535,6 +537,7 @@ export function App() {
     </div>
   );
 
+  const keyName = (a: HotkeyAction) => hotkeyLabel(hotkey(settings.hotkeys, a));
   return (
     <div
       className={`shell ${overlay ? 'overlay' : 'windowed'}${settings.clickThrough && overlay ? ' ghost' : ''}`}
@@ -577,7 +580,7 @@ export function App() {
         />
         <button
           className="no-drag icon"
-          title={overlay ? 'Switch to windowed app (Ctrl+Alt+O)' : 'Switch to transparent overlay (Ctrl+Alt+O)'}
+          title={overlay ? `Switch to windowed app (${keyName('mode')})` : `Switch to transparent overlay (${keyName('mode')})`}
           onClick={() => set({ mode: overlay ? 'windowed' : 'overlay' })}
         >
           {overlay ? '▭' : '◫'}
@@ -585,7 +588,7 @@ export function App() {
         {overlay && (
           <button
             className={`no-drag icon${settings.clickThrough ? ' on' : ''}`}
-            title="Click-through: clicks pass to the game (toggle with Ctrl+Alt+L)"
+            title={`Click-through: clicks pass to the game (toggle with ${keyName('clickThrough')})`}
             onClick={() => set({ clickThrough: !settings.clickThrough })}
           >
             ⌖
@@ -640,7 +643,7 @@ export function App() {
         {/* In the overlay the map's own buttons need this row. */}
         {!(overlay && tab === 'map') && <StatusLine main={main} activeCount={data ? active.length : null} hiddenCount={data ? active.length - tracked.length : 0} />}
       </footer>
-      {settings.clickThrough && overlay && <div className="ghost-hint">Click-through on · Ctrl+Alt+L to interact</div>}
+      {settings.clickThrough && overlay && <div className="ghost-hint">Click-through on · {keyName('clickThrough')} to interact</div>}
     </div>
   );
 }
@@ -917,8 +920,21 @@ function TraderStrip(p: { groups: { task: ApiTask; items: MapObjective[] }[]; do
     t.ticked += items.filter((o) => p.done.has(o.objective.id)).length;
     traders.set(task.trader.name, t);
   }
+  // The wheel moves the strip sideways, until its end: then it scrolls the list as usual.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current!;
+    const wheel = (e: WheelEvent) => {
+      const before = el.scrollLeft;
+      if (e.deltaX || e.ctrlKey) return;
+      el.scrollLeft += e.deltaY;
+      if (el.scrollLeft !== before) e.preventDefault();
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
   return (
-    <div className="ts" role="group" aria-label="Show one trader's quests">
+    <div className="ts" ref={strip} role="group" aria-label="Show one trader's quests">
       {[...traders].map(([name, t]) => {
         const on = name === p.value;
         return (
@@ -1181,18 +1197,22 @@ function MapBring({ sections }: { sections: BringSection[] }) {
 
 const NO_KEEP: KeepItem[] = [];
 
-/** Items as a stash grid: how many are wanted, a tick for found in raid. Click one for its quests. */
+/** Items as a stash grid: how many you have and want, a tick for found in raid. Click one to count it. */
 function KeepGrid(p: { title: string; list: KeepItem[]; onHandedIn: (objectiveId: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [broken, setBroken] = useState<Set<string>>(() => new Set());
   if (!p.list.length) return null;
   const sel = p.list.find((e) => e.key === open);
-  const left = p.list.filter((e) => e.left > 0).length;
+  const left = p.list.filter((e) => e.have < e.left).length;
+  const count = (e: KeepItem, by: 1 | -1) => {
+    const c = countFound(e, by);
+    if (c) void api.setItemsFound(c.objectiveId, c.found);
+  };
   return (
     <section className="keep">
       <h4>
         <span className="grow">{p.title}</span>
-        {left} item{left === 1 ? '' : 's'}
+        {left ? `${left} to find` : 'All found'}
       </h4>
       <div className="keep-grid">
         {p.list.map((e) => {
@@ -1200,7 +1220,7 @@ function KeepGrid(p: { title: string; list: KeepItem[]; onHandedIn: (objectiveId
           return (
             <button
               key={e.key}
-              className={`slot keep-slot${e.key === open ? ' sel' : ''}${e.left ? '' : ' gone'}`}
+              className={`slot keep-slot${e.key === open ? ' sel' : ''}${e.left ? (e.have >= e.left ? ' full' : '') : ' gone'}`}
               title={`${e.label}${e.foundInRaid ? ' (found in raid)' : ''}`}
               aria-expanded={e.key === open}
               onClick={() => setOpen(e.key === open ? null : e.key)}
@@ -1212,7 +1232,7 @@ function KeepGrid(p: { title: string; list: KeepItem[]; onHandedIn: (objectiveId
               )}
               {e.items.length > 1 && <span className="keep-any">any</span>}
               {e.foundInRaid && <span className="keep-fir" dangerouslySetInnerHTML={{ __html: IC_TICK }} />}
-              <b>{e.left ? `×${e.left}` : '✓'}</b>
+              <b>{!e.left ? '✓' : e.have ? `${e.have}/${e.left}` : `×${e.left}`}</b>
             </button>
           );
         })}
@@ -1225,6 +1245,20 @@ function KeepGrid(p: { title: string; list: KeepItem[]; onHandedIn: (objectiveId
             <div className="muted">
               Any of: {sel.items.slice(0, 12).map((i) => i.shortName).join(', ')}
               {sel.items.length > 12 && ` and ${sel.items.length - 12} more`}
+            </div>
+          )}
+          {sel.left > 0 && (
+            <div className="keep-count" role="group" aria-label="How many you have">
+              <span className="grow">In your stash</span>
+              <button aria-label="One fewer" disabled={!sel.have} onClick={() => count(sel, -1)}>
+                −
+              </button>
+              <b aria-live="polite">
+                {sel.have} of {sel.left}
+              </b>
+              <button aria-label="One more" disabled={sel.have >= sel.left} onClick={() => count(sel, 1)}>
+                +
+              </button>
             </div>
           )}
           {sel.uses.map((u) => (
@@ -1272,7 +1306,7 @@ function LoadoutPanel(p: {
           {p.keepNow.length + p.keepNext.length > 0 ? (
             <p className="muted keep-note">
               <span className="keep-fir" dangerouslySetInnerHTML={{ __html: IC_TICK }} /> Found in raid only. Items leave the list when their quest is
-              finished; the app can't see your stash. Hideout items aren't included.
+              finished. The app can't see your stash: click an item to count what you have. Hideout items aren't included.
             </p>
           ) : (
             <div className="empty">Your quests don't need any items handed in.</div>
@@ -1313,6 +1347,72 @@ function RaidBring(p: { bring: ReturnType<typeof bringList>; extra: BringSection
         );
       })}
     </>
+  );
+}
+
+const HOTKEY_NAMES: Record<HotkeyAction, string> = { mode: 'Overlay ↔ window', clickThrough: 'Click-through', visible: 'Hide or show' };
+
+/** Settings → Hotkeys: click one, then press the new combination. */
+function Hotkeys({ saved }: { saved: Settings['hotkeys'] }) {
+  const [editing, setEditing] = useState<HotkeyAction | null>(null);
+  const [failed, setFailed] = useState<HotkeyAction[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => void api.failedHotkeys().then((f) => setFailed(f ?? [])), [saved]);
+  const change = (action: HotkeyAction, combo: string) =>
+    api.setHotkey(action, combo).then(
+      () => setProblem(null),
+      (e) => setProblem(`${hotkeyLabel(combo)} ${e === 'used' ? 'is already one of your hotkeys' : e === 'taken' ? 'is used by another program' : "can't be used"}. Nothing changed.`),
+    );
+  useEffect(() => {
+    if (!editing) return;
+    void api.pauseHotkeys(true);
+    const key = (e: globalThis.KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') return setEditing(null);
+      const combo = readHotkey(e);
+      if (!combo) return;
+      if (combo === 'bad') return setProblem('Use Ctrl or Alt with a key, or an F key, so the game keeps its own keys.');
+      setEditing(null);
+      void change(editing, combo);
+    };
+    const stop = () => setEditing(null);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('blur', stop);
+    return () => {
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('blur', stop);
+      void api.pauseHotkeys(false);
+    };
+  }, [editing]);
+  return (
+    <section>
+      <h4>Hotkeys</h4>
+      {(Object.keys(HOTKEY_NAMES) as HotkeyAction[]).map((a) => {
+        const combo = hotkey(saved, a);
+        return (
+          <div key={a} className="row">
+            <span className="grow">
+              {HOTKEY_NAMES[a]}
+              {failed.includes(a) && <small className="bad"> Used by another program: pick another</small>}
+            </span>
+            {combo !== DEFAULT_HOTKEYS[a] && editing !== a && (
+              <button className="link" onClick={() => void change(a, DEFAULT_HOTKEYS[a])}>
+                Reset
+              </button>
+            )}
+            <button className={`hotkey${editing === a ? ' on' : ''}`} title="Change this hotkey" onClick={() => {
+              setProblem(null);
+              setEditing(editing === a ? null : a);
+            }}>
+              {editing === a ? 'Press keys…' : hotkeyLabel(combo)}
+            </button>
+          </div>
+        );
+      })}
+      {problem && <p className="bad">{problem}</p>}
+      {editing && !problem && <p className="muted">Press the new combination, or Esc to keep the old one.</p>}
+    </section>
   );
 }
 
@@ -1383,10 +1483,9 @@ function SettingsPanel(p: {
             <input type="range" min={0.4} max={1} step={0.02} value={settings.opacity} onChange={(e) => p.set({ opacity: Number(e.target.value) })} />
           </label>
         )}
-        <p className="muted">
-          Hotkeys: Ctrl+Alt+O overlay ↔ window · Ctrl+Alt+L click-through · Ctrl+Alt+H hide/show. The overlay needs EFT in Borderless mode.
-        </p>
+        <p className="muted">The overlay needs EFT in Borderless mode.</p>
       </section>
+      <Hotkeys saved={settings.hotkeys} />
       <MarkerColors colors={settings.markerColors ?? {}} set={p.set} />
       <section>
         <h4>

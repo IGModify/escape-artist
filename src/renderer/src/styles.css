@@ -1000,20 +1000,20 @@ select, input:not([type]), input[type='text'] { background: #070808; border: 1px
 
 /* Traders you have quests from, as across the top of the Tasks screen. */
 .ts { display: flex; gap: 3px; margin: -10px -8px 8px; padding: 4px 4px 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #8b8670 #0000; background: #090a0acc; border-bottom: 1px solid var(--line-gold); }
-.ts button { flex: 0 0 66px; min-width: 0; padding: 3px 3px 6px; border: 0; background: #121313; color: #a9a899; font: 400 11.5px/1 var(--hd); text-align: center; }
+.ts button { flex: 0 0 auto; min-width: 66px; padding: 3px 3px 6px; border: 0; background: #121313; color: #a9a899; font: 400 11.5px/1 var(--hd); text-align: center; }
 .ts button:hover { background: #24261f; }
 .ts button.on { background: linear-gradient(#e2dcb6, #c2bb97); color: #14130f; }
 .ts button:focus-visible { outline-offset: -2px; }
-.ts-im { position: relative; display: block; aspect-ratio: 1.12; border: 1px solid #2c2d2b; overflow: hidden; }
+.ts-im { position: relative; display: block; height: 54px; border: 1px solid #2c2d2b; overflow: hidden; }
 .ts-im img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ts-n { position: absolute; right: 0; top: 0; min-width: 17px; padding: 3px 4px 2px; background: #dfe0e2; color: #0b0b0a; font-size: 12px; clip-path: polygon(0 0, 100% 0, 100% 100%, 5px 100%, 0 calc(100% - 5px)); }
-.ts-nm { display: block; margin-bottom: 5px; padding: 4px 1px 3px; background: #262724; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-nm { display: block; margin-bottom: 5px; padding: 4px 3px 3px; background: #262724; white-space: nowrap; }
 .ts-pr { color: #c9c7b8; font-size: 12.5px; }
 .ts button.on .ts-nm { background: #4b4836; color: #f0ecd4; }
 .ts button.on .ts-pr { color: inherit; }
 .ts button.on .ts-im { border-color: #e9d66b; }
-.overlay .ts button { flex-basis: 58px; }
-.overlay .ts-im { aspect-ratio: 1.35; }
+.overlay .ts button { min-width: 58px; }
+.overlay .ts-im { height: 40px; }
 
 /* Next stop: the head of an open task, then its picture and text. */
 .next-card { margin-bottom: 10px; border: 0; background: linear-gradient(90deg, #0b0c0ccc, #0b0c0c66); }
@@ -1110,6 +1110,13 @@ select, input:not([type]), input[type='text'] { background: #070808; border: 1px
 .keep-slot b { font-weight: 600; }
 .keep-info { border: 0; background: #0d0f0f; }
 .keep-title { font: 400 16px/1.2 var(--hd); color: #f2f1ea; }
+.keep-slot.full { border-color: #7d8a5c; }
+.keep-slot.full img { opacity: 0.5; }
+.keep-slot.full b { color: #b9d07e; }
+.keep-count { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; }
+.keep-count button { width: 30px; height: 28px; padding: 0; font: 400 18px/1 var(--hd); }
+.keep-count b { min-width: 62px; font: 400 15px/1 var(--hd); text-align: center; }
+.hotkey { min-width: 104px; }
 
 /* Story and settings. */
 .story-details { margin-bottom: 3px; border: 0; }

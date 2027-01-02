@@ -16,7 +16,7 @@ A desktop companion for Escape from Tarkov. Pick a map, or let the game pick it 
 
 Switch with the button in the top bar or **Ctrl+Alt+O**. The switch happens instantly, without a reload. Each mode remembers its own size and position.
 
-Hotkeys: **Ctrl+Alt+O** switches overlay ↔ window · **Ctrl+Alt+L** toggles click-through · **Ctrl+Alt+H** hides or shows the window.
+Hotkeys: **Ctrl+Alt+O** switches overlay ↔ window · **Ctrl+Alt+L** toggles click-through · **Ctrl+Alt+H** hides or shows the window. Change them in Settings → Hotkeys.
 
 ## How it knows things
 

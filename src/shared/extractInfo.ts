@@ -132,7 +132,7 @@ export function extractInfo(mapNormalizedName: string, name: string | null, side
   // The same place, but only PMCs have to wait for the flares.
   if (mapNormalizedName === 'customs' && name === 'Old Gas Station') return side === 'pmc' ? LIT : null;
   if (!name) return null;
-  return INFO[mapNormalizedName]?.[name] ?? (UNLISTED[mapNormalizedName]?.includes(name) ? UNKNOWN : null);
+  return INFO[mapNormalizedName]?.[name] ?? (UNLISTED[mapNormalizedName.replace(/-21$/, '')]?.includes(name) ? UNKNOWN : null);
 }
 
 /** One line for tooltips and the next stop card. */
