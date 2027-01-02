@@ -999,7 +999,7 @@ select, input:not([type]), input[type='text'] { background: #070808; border: 1px
 .hidden-quests .row { padding: 5px 4px 5px 10px; border-bottom: 1px solid var(--hair-soft); }
 
 /* Traders you have quests from, as across the top of the Tasks screen. */
-.ts { display: flex; gap: 3px; margin: -10px -8px 8px; padding: 4px 4px 0; overflow-x: auto; scrollbar-width: none; background: #090a0acc; border-bottom: 1px solid var(--line-gold); }
+.ts { display: flex; gap: 3px; margin: -10px -8px 8px; padding: 4px 4px 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #8b8670 #0000; background: #090a0acc; border-bottom: 1px solid var(--line-gold); }
 .ts button { flex: 0 0 66px; min-width: 0; padding: 3px 3px 6px; border: 0; background: #121313; color: #a9a899; font: 400 11.5px/1 var(--hd); text-align: center; }
 .ts button:hover { background: #24261f; }
 .ts button.on { background: linear-gradient(#e2dcb6, #c2bb97); color: #14130f; }
@@ -1128,6 +1128,9 @@ select, input:not([type]), input[type='text'] { background: #070808; border: 1px
 .prestige { border-radius: 0; }
 .prestige h3 { font-weight: 400; }
 input[type='range'] { accent-color: #a8a699; }
+.list.settings .row > input.grow, .list.settings .row > select { min-width: 0; }
+.list.settings .row > input.grow { width: 0; }
+.list.settings .row > input.grow + select { flex: 0 1 auto; max-width: 45%; }
 .list.settings .colors-h { display: inline; margin: 0; padding: 0; background: none; }
 .list .story-group:first-child > h4, .list > section:first-child h4:first-child { margin-top: 0; }
 .story-details .obj, .story-chapter .obj { margin: 0 0 2px; padding-top: 6px; padding-right: 8px; padding-bottom: 6px; background: var(--slate); border: 0; color: #c9cfd1; }
